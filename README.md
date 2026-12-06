@@ -47,6 +47,51 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 - **Automated tests:** 19 end-to-end tests that boot the real app on a throwaway database (`npm test`).
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
+## Screenshots
+
+Taken from the demo workspace (`npm run seed`), signed in as the owner.
+
+<table>
+  <tr>
+    <td width="50%"><b>Landing page</b><br><img src="docs/screenshots/01-landing.png" alt="Landing page"></td>
+    <td width="50%"><b>Dashboard</b>: counts, project progress, your tasks and a live meeting banner<br><img src="docs/screenshots/02-dashboard.png" alt="Dashboard"></td>
+  </tr>
+  <tr>
+    <td><b>Kanban board</b>: drag and drop between columns, with filters<br><img src="docs/screenshots/03-board.png" alt="Kanban board"></td>
+    <td><b>Task detail</b>: fields, labels, checklist, comments and history<br><img src="docs/screenshots/04-task.png" alt="Task detail"></td>
+  </tr>
+  <tr>
+    <td><b>All tasks</b>: search every task with filters and sorting<br><img src="docs/screenshots/05-all-tasks.png" alt="All tasks"></td>
+    <td><b>Calendar</b>: due dates by month, coloured by project<br><img src="docs/screenshots/06-calendar.png" alt="Calendar"></td>
+  </tr>
+  <tr>
+    <td><b>Reports (Pro)</b>: completion, weekly trend, priority and workload<br><img src="docs/screenshots/07-reports.png" alt="Reports"></td>
+    <td><b>Team chat</b>: channels, direct messages, presence and unread badges<br><img src="docs/screenshots/08-chat.png" alt="Team chat"></td>
+  </tr>
+  <tr>
+    <td><b>Meetings</b>: start a call, see who is live, past meetings<br><img src="docs/screenshots/09-meetings.png" alt="Meetings"></td>
+    <td><b>Meeting page</b>: shared minutes and action items that become tasks<br><img src="docs/screenshots/10-meeting.png" alt="Meeting minutes and action items"></td>
+  </tr>
+  <tr>
+    <td><b>Notifications</b><br><img src="docs/screenshots/11-notifications.png" alt="Notifications"></td>
+    <td><b>Activity log</b>: every change, grouped by day<br><img src="docs/screenshots/12-activity.png" alt="Activity log"></td>
+  </tr>
+  <tr>
+    <td><b>Team</b>: members, roles and the invite link<br><img src="docs/screenshots/13-team.png" alt="Team"></td>
+    <td><b>Billing</b>: Free and Pro plans, usage and history<br><img src="docs/screenshots/14-billing.png" alt="Billing"></td>
+  </tr>
+</table>
+
+### On a phone
+
+<table>
+  <tr>
+    <td width="33%"><b>Board</b><br><img src="docs/screenshots/15-mobile-board.png" alt="Board on a phone"></td>
+    <td width="33%"><b>Chat</b><br><img src="docs/screenshots/16-mobile-chat.png" alt="Chat on a phone"></td>
+    <td width="33%"><b>Conversation list</b><br><img src="docs/screenshots/17-mobile-chat-list.png" alt="Conversation list on a phone"></td>
+  </tr>
+</table>
+
 ## How it works
 
 ### 1. System architecture
