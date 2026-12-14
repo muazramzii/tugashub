@@ -1,0 +1,21 @@
+
+services:
+  tugashub:
+    build: .
+    container_name: tugashub
+    restart: unless-stopped
+
+    ports:
+      - "3000:3000"
+
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_PATH: /app/data/app.db
+
+    volumes:
+      - tugashub_data:/app/data
+
+volumes:
+  tugashub_data:
+
