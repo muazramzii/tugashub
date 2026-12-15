@@ -5,6 +5,8 @@ const { requireAuth, requireRole, setFlash } = require('../middleware');
 const { logActivity, quote } = require('../services/activity');
 const { projectTasks, workspaceLabels, parseFilters, filterQuery } = require('../services/tasks');
 const { boardChanged } = require('../realtime');
+const { uploadProblem } = require('../upload');
+const { exportProject, parseExport, importProject, ImportError } = require('../services/projectio');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -139,6 +141,42 @@ function matches(t, f, userId) {
   }
   return true;
 }
+
+// ---- Export and import ----
+// Exporting your own data is open to every plan.
+router.get('/projects/:id/export.json', loadProject, (req, res) => {
+  const slug = req.project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
+  res.attachment(`tugashub-${slug}.json`);
+  res.type('application/json').send(JSON.stringify(exportProject(req.project), null, 2));
+});
+
+router.post('/projects/import', (req, res) => {
+  const fail = (message) => {
+    setFlash(req, 'error', message);
+    return res.redirect('/dashboard#import-project');
+  };
+  const problem = uploadProblem(req);
+  if (problem) return fail(problem);
+  if (!req.file) return fail('Choose a TugasHub export file (.json) to import.');
+  if (req.file.size > 1024 * 1024) return fail('Export files can be up to 1 MB.');
+  const limit = planFor(req.workspace).maxProjects;
+  if (q.activeCount.get(req.workspace.id).n >= limit) {
+    setFlash(req, 'error', `The Free plan allows ${limit} active projects. Archive one or upgrade to Pro.`);
+    return res.redirect('/billing');
+  }
+  let result;
+  try {
+    const parsed = parseExport(req.file.buffer.toString('utf8'), { colors: COLORS, labelColors: require('./workspace').LABEL_COLORS });
+    result = importProject(parsed, { workspaceId: req.workspace.id, userId: req.user.id });
+    logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: result.projectId, action: 'project.imported',
+      summary: `imported project ${quote(parsed.project.name)} with ${result.count} task${result.count === 1 ? '' : 's'}` });
+  } catch (err) {
+    if (err instanceof ImportError) return fail(err.message);
+    throw err;
+  }
+  setFlash(req, 'success', `Imported ${result.count} task${result.count === 1 ? '' : 's'}.`);
+  res.redirect(`/projects/${result.projectId}`);
+});
 
 router.post('/projects/:id/edit', loadProject, (req, res) => {
   const { values, error } = readProjectForm(req.body);

@@ -2,10 +2,10 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot } = require('./helpers/boot');
-const { addPeriod, nextDueDate } = require('../src/services/tasks');
-
 const t = boot();
 const { db } = t;
+// Load app code only after boot() has pointed the database at a throwaway file.
+const { addPeriod, nextDueDate } = require('../src/services/tasks');
 before(() => t.start());
 after(() => t.stop());
 

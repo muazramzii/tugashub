@@ -36,6 +36,7 @@
             <%- include('partials/swatches', { colors, selected: project.color, name: 'color' }) %>
             <button class="btn btn-primary btn-sm" type="submit">Save</button>
           </form>
+          <a class="btn btn-ghost btn-sm btn-block" href="/projects/<%= project.id %>/export.json" download><%- icon('download', 15) %> Export as JSON</a>
           <% if (can.manageProjects(user)) { %>
           <div class="menu-danger">
             <% if (!project.archived_at) { %>

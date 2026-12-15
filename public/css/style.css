@@ -886,3 +886,8 @@ button.ws-item:hover, a.ws-item:hover { background: var(--surface-2); color: var
 .subtask-link { color: inherit; text-decoration: none; flex: 1; min-width: 0; }
 .subtask-link:hover { text-decoration: underline; }
 .recurrence-field select { max-width: 260px; }
+
+/* ---- Import ---- */
+.import-project { margin-top: 12px; }
+.import-project summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.import-project form { margin-top: 12px; }

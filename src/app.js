@@ -7,6 +7,7 @@ const cookieSession = require('cookie-session');
 const { db } = require('./db'); // creates / migrates tables on first load
 const { loadUser, flash, csrf } = require('./middleware');
 const { demoUser } = require('./routes/auth');
+const { multipart } = require('./upload');
 const { PLANS, formatLimit } = require('./plans');
 const { ROLE_LABELS } = require('./permissions');
 const { icon } = require('./icons');
@@ -95,6 +96,7 @@ app.sessionMiddleware = sessionMiddleware;
 app.use(sessionMiddleware);
 app.use(flash);
 app.use(loadUser);
+app.use(multipart); // file uploads; parsed before the CSRF check reads the form token
 app.use(csrf);
 
 app.get('/', (req, res) => {

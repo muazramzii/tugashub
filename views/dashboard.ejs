@@ -69,6 +69,18 @@
       </div>
       <% } %>
 
+      <details class="card import-project" id="import-project">
+        <summary><%- icon('upload', 16) %> Import a project</summary>
+        <form method="post" action="/projects/import" enctype="multipart/form-data" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label>TugasHub export file
+            <input type="file" name="file" accept="application/json,.json" required>
+            <span class="hint">Use "Export as JSON" in a project's settings. Tasks, subtasks, checklists, labels and repeats come across; assignees are matched by email.</span>
+          </label>
+          <button class="btn btn-ghost btn-sm" type="submit">Import</button>
+        </form>
+      </details>
+
       <% if (archived.length) { %>
       <details class="archived">
         <summary><%- icon('archive', 16) %> Archived projects (<%= archived.length %>)</summary>
