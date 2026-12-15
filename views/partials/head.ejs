@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -87,6 +88,9 @@
         <input type="search" name="q" placeholder="Search tasks" aria-label="Search tasks" value="<%= path === '/tasks' ? (query.q || '') : '' %>">
       </form>
       <div class="topbar-right">
+        <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Colour theme" title="Colour theme">
+          <span class="ic-light"><%- icon('sun') %></span><span class="ic-dark"><%- icon('moon') %></span><span class="ic-system"><%- icon('monitor') %></span>
+        </button>
         <a href="/notifications" class="icon-btn bell<%= path === '/notifications' ? ' active' : '' %>" aria-label="Notifications<%= unread ? ` (${unread} unread)` : '' %>">
           <%- icon('bell') %>
           <% if (unread) { %><span class="bell-count"><%= unread > 9 ? '9+' : unread %></span><% } %>

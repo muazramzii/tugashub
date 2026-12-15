@@ -1,9 +1,9 @@
 // TugasHub service worker: makes the app installable, keeps its static files
 // available offline, and shows push notifications. It never caches pages or API
 // responses, because those are private to the signed-in user.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = `tugashub-static-${VERSION}`;
-const PRECACHE = ['/offline.html', '/css/style.css', '/js/app.js', '/js/pwa.js', '/favicon.svg', '/icons/icon-192.png'];
+const PRECACHE = ['/offline.html', '/css/style.css', '/js/app.js', '/js/pwa.js', '/js/theme.js', '/favicon.svg', '/icons/icon-192.png'];
 const STATIC_PATH = /^\/(css|js|icons)\/|^\/favicon\.svg$/;
 
 self.addEventListener('install', (event) => {
