@@ -4,26 +4,13 @@
 //   admin:  farid@demo.test
 //   member: mei@demo.test
 //   member: daniel@demo.test
+//   member: nurul@demo.test
 const bcrypt = require('bcryptjs');
 const { db, tx } = require('./db');
 const { newInviteCode } = require('./routes/auth');
 
 const PASSWORD = 'password123';
-
-// `npm run reset` wipes every workspace first. This works while the server is
-// running (Windows locks the database file, so deleting it is not an option).
-if (process.argv.includes('--reset')) {
-  tx(() => {
-    db.exec('DELETE FROM workspaces'); // cascades to everything else
-    db.exec('DELETE FROM sqlite_sequence');
-  });
-  console.log('All data deleted.');
-}
-
-if (db.prepare('SELECT id FROM users WHERE email = ?').get('aina@demo.test')) {
-  console.log('Demo data already exists. Run "npm run reset" to start over.');
-  process.exit(0);
-}
+const DEMO_OWNER = 'aina@demo.test';
 
 const pad = (n) => String(n).padStart(2, '0');
 /** UTC timestamp `days` ago, in SQLite's datetime format. */
@@ -35,7 +22,10 @@ const day = (offset) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-tx(() => {
+/** Create the demo workspace unless it already exists. Returns true when it created it. */
+function seedDemo() {
+  if (db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_OWNER)) return false;
+  tx(() => {
   const hash = bcrypt.hashSync(PASSWORD, 10);
   const ws = Number(db.prepare("INSERT INTO workspaces (name, invite_code, plan, created_at) VALUES (?, ?, 'pro', ?)")
     .run('Demo Team', newInviteCode(), ago(60)).lastInsertRowid);
@@ -48,8 +38,9 @@ tx(() => {
     farid: Number(addUser.run(ws, 'Farid Hakim', 'farid@demo.test', hash, 'admin', ago(58)).lastInsertRowid),
     mei: Number(addUser.run(ws, 'Tan Mei Ling', 'mei@demo.test', hash, 'member', ago(58)).lastInsertRowid),
     daniel: Number(addUser.run(ws, 'Daniel Lee', 'daniel@demo.test', hash, 'member', ago(30)).lastInsertRowid),
+    nurul: Number(addUser.run(ws, 'Nurul Aisyah', 'nurul@demo.test', hash, 'member', ago(21)).lastInsertRowid),
   };
-  const names = { [U.aina]: 'Aina', [U.farid]: 'Farid', [U.mei]: 'Mei', [U.daniel]: 'Daniel' };
+  const names = { [U.aina]: 'Aina', [U.farid]: 'Farid', [U.mei]: 'Mei', [U.daniel]: 'Daniel', [U.nurul]: 'Nurul' };
 
   const addLabel = db.prepare('INSERT INTO labels (workspace_id, name, color) VALUES (?, ?, ?)');
   const L = {};
@@ -74,6 +65,7 @@ tx(() => {
     if (key === 'survey') act(U.farid, p, null, 'project.archived', `archived project “${row.name}”`, ago(30));
   }
   act(U.daniel, null, null, 'member.joined', 'joined the workspace', ago(30));
+  act(U.nurul, null, null, 'member.joined', 'joined the workspace', ago(21));
   act(U.aina, null, null, 'plan.upgraded', 'upgraded the workspace to Pro', ago(40));
 
   const addTask = db.prepare(`INSERT INTO tasks (project_id, title, description, status, priority, assignee_id, created_by, due_date, position, created_at, completed_at)
@@ -89,22 +81,22 @@ tx(() => {
     [P.report, 'Draw ERD and use case diagram', 'Use draw.io, export as PNG', 'doing', 'medium', U.mei, 3, 20, null, ['Design', 'Docs'], [['ERD', 1], ['Use case diagram', 0], ['Activity diagram', 0]]],
     [P.report, 'Chapter 4: Implementation', 'Screenshots of every page and key code', 'doing', 'high', U.farid, 6, 14, null, ['Docs'], [['Auth module', 1], ['Kanban board', 1], ['Reports page', 0], ['Billing', 0]]],
     [P.report, 'Chapter 5: Testing results', 'Unit tests and user acceptance tests', 'todo', 'medium', U.daniel, 12, 10, null, ['Docs', 'Testing'], null],
-    [P.report, 'Format references in APA 7th', '', 'todo', 'low', null, 18, 8, null, ['Docs'], null],
+    [P.report, 'Format references in APA 7th', '', 'todo', 'low', U.nurul, 18, 8, null, ['Docs'], null],
     [P.report, 'Proofread full report', '', 'todo', 'medium', U.aina, 20, 3, null, ['Docs'], null],
     [P.web, 'Write landing page copy', 'Hero, features and pricing sections', 'done', 'medium', U.mei, -30, 48, 35, ['Design'], null],
-    [P.web, 'Design pricing section', '', 'done', 'low', U.mei, -24, 45, 28, ['Design'], null],
+    [P.web, 'Design pricing section', '', 'done', 'low', U.nurul, -24, 45, 28, ['Design'], null],
     [P.web, 'Build sign-up form validation', 'Email format, password length, duplicate email', 'done', 'high', U.farid, -10, 30, 9, ['Testing'], null],
     [P.web, 'Fix login redirect loop on Safari', 'Users bounce between /login and /dashboard', 'done', 'high', U.farid, -4, 8, 5, ['Bug', 'Urgent'], null],
     [P.web, 'Set up hosting on Render', 'Compare Render and Railway free tiers', 'doing', 'medium', U.farid, -1, 18, null, ['Research'], [['Create account', 1], ['Connect GitHub repo', 1], ['Set environment variables', 0]]],
     [P.web, 'Test on mobile', 'iPhone SE and a mid-range Android', 'todo', 'low', U.daniel, 5, 12, null, ['Testing'], null],
-    [P.web, 'Dark mode colour check', '', 'todo', 'low', null, null, 6, null, ['Design'], null],
+    [P.web, 'Dark mode colour check', '', 'todo', 'low', U.nurul, null, 6, null, ['Design'], null],
     [P.web, 'Footer links go to 404', '', 'todo', 'high', U.daniel, -2, 4, null, ['Bug'], null],
     [P.app, 'User interview script', '10 questions about how teams track tasks', 'done', 'medium', U.mei, -25, 34, 27, ['Research'], null],
-    [P.app, 'Interview 5 students', '', 'done', 'medium', U.mei, -17, 30, 18, ['Research'], null],
+    [P.app, 'Interview 5 students', '', 'done', 'medium', U.nurul, -17, 30, 18, ['Research'], null],
     [P.app, 'Low-fidelity wireframes', '', 'done', 'medium', U.daniel, -14, 26, 15, ['Design'], null],
     [P.app, 'High-fidelity Figma prototype', 'Board, task detail and notifications screens', 'doing', 'high', U.daniel, 4, 16, null, ['Design'], [['Board screen', 1], ['Task detail screen', 1], ['Notifications screen', 0]]],
-    [P.app, 'Usability test with 5 users', '', 'todo', 'medium', U.mei, 10, 9, null, ['Testing', 'Research'], null],
-    [P.app, 'Summarise usability findings', '', 'todo', 'low', null, 14, 2, null, ['Research'], null],
+    [P.app, 'Usability test with 5 users', '', 'todo', 'medium', U.nurul, 10, 9, null, ['Testing', 'Research'], null],
+    [P.app, 'Summarise usability findings', '', 'todo', 'low', U.nurul, 14, 2, null, ['Research'], null],
     [P.demo, 'Prepare presentation slides', '15 slides max, 10 minutes', 'doing', 'high', U.aina, 8, 12, null, ['Design'], [['Outline', 1], ['Draft slides', 0], ['Speaker notes', 0]]],
     [P.demo, 'Record demo video', '3 minutes, show sign-up to reports', 'todo', 'medium', U.mei, 9, 7, null, [], null],
     [P.demo, 'Book lab for rehearsal', '', 'done', 'low', U.farid, -3, 10, 4, [], null],
@@ -144,7 +136,7 @@ tx(() => {
   sub('Prepare presentation slides', 'Outline the story', 'done', U.aina, -2, 9);
   sub('Prepare presentation slides', 'Draft the slides', 'doing', U.mei, 4, 8);
   sub('Draft the slides', 'Architecture diagram slide', 'todo', U.mei, 3, 6);
-  sub('Draft the slides', 'Screenshots slide', 'todo', U.daniel, 5, 6);
+  sub('Draft the slides', 'Screenshots slide', 'todo', U.nurul, 5, 6);
   sub('Prepare presentation slides', 'Speaker notes', 'todo', U.aina, 7, 8);
   sub('Set up hosting on Render', 'Add a custom domain', 'todo', U.farid, 2, 4);
   sub('Chapter 5: Testing results', 'Collect unit test output', 'todo', U.daniel, 9, 5);
@@ -164,6 +156,9 @@ tx(() => {
     ['Chapter 4: Implementation', U.farid, 'I need screenshots of the reports page. @mei could you take them in dark mode too?', 0.5],
     ['Footer links go to 404', U.daniel, 'Privacy and Terms links point to pages that do not exist yet.', 1],
     ['Prepare presentation slides', U.mei, '@aina I can do the slides on the architecture diagram if you want.', 0.2],
+    ['Dark mode colour check', U.nurul, 'Checked the board and calendar in dark mode. Contrast is fine, only the chart tooltips need a lighter border.', 1],
+    ['Dark mode colour check', U.aina, 'Thanks @nurul. Add the tooltip fix to your list and we can close this one.', 0.4],
+    ['Summarise usability findings', U.nurul, 'Four out of five testers found drag and drop on the first try. Writing up the rest tonight.', 0.6],
   ];
   for (const [title, who, body, days] of comments) {
     const t = db.prepare('SELECT project_id FROM tasks WHERE id = ?').get(T[title]);
@@ -180,6 +175,8 @@ tx(() => {
     [U.farid, U.aina, 'Set up hosting on Render', 'mention', 'Aina Rahman mentioned you on “Set up hosting on Render”', null, 2],
     [U.daniel, U.farid, 'Set up hosting on Render', 'mention', 'Farid Hakim mentioned you on “Set up hosting on Render”', null, 1],
     [U.mei, U.farid, 'Chapter 4: Implementation', 'mention', 'Farid Hakim mentioned you on “Chapter 4: Implementation”', null, 0.5],
+    [U.nurul, U.aina, 'Dark mode colour check', 'mention', 'Aina Rahman mentioned you on “Dark mode colour check”', null, 0.4],
+    [U.nurul, U.aina, 'Format references in APA 7th', 'assigned', 'Aina Rahman assigned you “Format references in APA 7th”', ago(2), 3],
   ];
   for (const [user, actor, title, kind, msg, readAt, days] of notifs) addNotif.run(user, actor, T[title], kind, msg, readAt, ago(days));
 
@@ -203,12 +200,15 @@ tx(() => {
     [general, U.farid, 'Me too. I will book the lab.', 2, -0.3],
     [general, U.aina, 'Reminder: progress presentation is in 9 days. Please update your tasks on the boards before Thursday.', 0, 5],
     [general, U.mei, '@aina can we go through the slide outline together tomorrow?', 0, 3],
+    [general, U.nurul, 'I can join too. I will bring the usability results so we can put one slide on them.', 0, 2],
+    [general, U.aina, 'Perfect, see you both at 10. @nurul please send the numbers beforehand.', 0, 1],
     [channelOf.web, U.farid, 'Render deploy is working. Only the environment variables are left.', 1, 6],
     [channelOf.web, U.daniel, 'Found the 404 on the footer links. Privacy and Terms pages do not exist yet.', 1, 4],
     [channelOf.web, U.farid, '@daniel just remove those links for now, we can add the pages after the presentation.', 0, 7],
     [channelOf.report, U.aina, 'Chapter 2 is done. @farid you can start on chapter 4 screenshots.', 3, 0],
     [channelOf.report, U.farid, 'On it. Will finish the auth and board sections first.', 3, -0.5],
     [channelOf.app, U.daniel, 'Uploaded the board and task detail screens to Figma.', 1, 2],
+    [channelOf.app, U.nurul, 'Five usability sessions done. The notification bell was the most liked part.', 1, 0],
     [dm, U.farid, 'Hi Aina, do you want me to handle the demo video as well?', 0, 2],
   ];
   for (const [channel, who, body, days, hours] of chats) addMessage.run(channel, who, body, ago(days, hours));
@@ -235,6 +235,32 @@ tx(() => {
   const markRead = db.prepare('INSERT INTO channel_reads (user_id, channel_id, last_read_id) VALUES (?, ?, ?)');
   const readUpTo = (channel) => db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE channel_id = ? AND created_at < datetime('now', '-12 hours')").get(channel).id;
   for (const channel of [general, ...Object.values(channelOf), dm]) markRead.run(U.aina, channel, readUpTo(channel));
-});
+  });
+  return true;
+}
 
-console.log('Demo data created. Log in as aina@demo.test with password "password123". See README for all demo accounts.');
+/**
+ * Delete the demo workspace (and only that: real workspaces are untouched) and build it again.
+ * The demo is public and anyone can edit it, so this puts it back to a clean state.
+ */
+function resetDemo() {
+  const owner = db.prepare('SELECT workspace_id FROM users WHERE email = ?').get(DEMO_OWNER);
+  if (owner) tx(() => db.prepare('DELETE FROM workspaces WHERE id = ?').run(owner.workspace_id)); // cascades
+  return seedDemo();
+}
+
+module.exports = { seedDemo, resetDemo, DEMO_OWNER };
+
+// `node src/seed.js` seeds once. `--reset` wipes every workspace first (works while the
+// server runs: Windows locks the database file, so deleting it is not an option).
+if (require.main === module) {
+  if (process.argv.includes('--reset')) {
+    tx(() => {
+      db.exec('DELETE FROM workspaces'); // cascades to everything else
+      db.exec('DELETE FROM sqlite_sequence');
+    });
+    console.log('All data deleted.');
+  }
+  if (seedDemo()) console.log('Demo data created. Log in as aina@demo.test with password "password123". See README for all demo accounts.');
+  else console.log('Demo data already exists. Run "npm run reset" to start over.');
+}
