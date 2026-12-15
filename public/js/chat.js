@@ -55,6 +55,8 @@
       const close = prev && prev.dataset.user === msg.dataset.user && prev.dataset.day === msg.dataset.day &&
         new Date(msg.dataset.ts) - new Date(prev.dataset.ts) < 5 * 60e3;
       msg.classList.toggle('msg-cont', Boolean(close));
+      // Decided here, not on the server: the same message HTML is sent to everyone.
+      msg.classList.toggle('msg-own', Number(msg.dataset.user) === ME);
       const del = msg.querySelector('[data-delete-msg]');
       if (del) del.hidden = !(Number(msg.dataset.user) === ME || isAdmin);
       prev = msg;

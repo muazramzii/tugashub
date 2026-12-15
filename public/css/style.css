@@ -698,6 +698,19 @@ a.stat:hover { border-color: var(--muted); color: var(--ink); }
 .msg-cont .msg-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .msg-cont:hover .msg-head { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
 .msg-cont:hover .msg-author { display: none; }
+/* Message bubbles; your own sit on the right. */
+.msg-text {
+  display: inline-block; max-width: min(80%, 70ch); text-align: left; margin-top: 2px;
+  padding: 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.msg-own { flex-direction: row-reverse; }
+.msg-own .avatar { display: none; }
+.msg-own .msg-body { text-align: right; }
+.msg-own .msg-head { justify-content: flex-end; }
+.msg-own .msg-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* still read aloud */
+.msg-own .msg-del { order: -1; margin-left: 0; }
+.msg-own .msg-text { background: var(--accent-soft); border-color: transparent; }
+.msg-own .mention { background: var(--surface); }
 .day-sep { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 .day-sep::before, .day-sep::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .chat-empty { text-align: center; color: var(--muted); padding: 48px 16px; }
