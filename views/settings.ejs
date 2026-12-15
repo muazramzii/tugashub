@@ -54,6 +54,25 @@
     <% } %>
   </section>
 
+  <section class="card" id="notifications">
+    <h2>Notifications</h2>
+    <form method="post" action="/settings/notifications" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="check-row">
+        <input type="checkbox" name="email_notify" value="on" <%= user.email_notify ? 'checked' : '' %>>
+        <span>Email me when a task is assigned to me or I am @mentioned</span>
+      </label>
+      <button class="btn btn-ghost btn-sm" type="submit">Save</button>
+    </form>
+    <% if (pushAvailable) { %>
+    <div class="push-box" data-push data-csrf="<%= csrf %>" hidden>
+      <h3>Browser notifications</h3>
+      <p class="muted small" data-push-status>Get an alert on this device even when TugasHub is closed.</p>
+      <button class="btn btn-ghost btn-sm" type="button" data-push-toggle>Enable on this device</button>
+    </div>
+    <% } %>
+  </section>
+
   <section class="card">
     <h2>Change password</h2>
     <form method="post" action="/settings/password" class="stack">

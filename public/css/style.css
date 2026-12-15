@@ -903,3 +903,9 @@ button.ws-item:hover, a.ws-item:hover { background: var(--surface-2); color: var
 .attachment-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .attachment-meta a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .attachment-list form { margin: 0; }
+
+/* ---- Notification settings ---- */
+.check-row { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; }
+.check-row input { width: auto; flex: none; }
+.push-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.push-box h3 { margin: 0 0 4px; font-size: 0.95rem; }

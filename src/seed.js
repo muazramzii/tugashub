@@ -38,7 +38,7 @@ const day = (offset) => {
 tx(() => {
   const hash = bcrypt.hashSync(PASSWORD, 10);
   const ws = Number(db.prepare("INSERT INTO workspaces (name, invite_code, plan, created_at) VALUES (?, ?, 'pro', ?)")
-    .run('UTHM Mini Project Team', newInviteCode(), ago(60)).lastInsertRowid);
+    .run('Demo Team', newInviteCode(), ago(60)).lastInsertRowid);
   db.prepare('INSERT INTO billing_events (workspace_id, action, plan, amount, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(ws, 'upgrade', 'pro', 29, ago(40));
 
@@ -129,6 +129,30 @@ tx(() => {
     if (status === 'doing') act(who || U.aina, p, id, 'task.moved', `moved “${title}” to In progress`, ago(Math.max(0, created - 2)));
     if (completedAt) act(who || U.aina, p, id, 'task.completed', `completed “${title}”`, completedAt);
   }
+
+  // Subtasks (up to three levels deep) and repeating tasks, to show off those features.
+  const addSub = db.prepare(`INSERT INTO tasks (project_id, parent_id, title, status, priority, assignee_id, created_by, due_date, position, created_at, completed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const sub = (parentTitle, title, status, who, due, created) => {
+    const parent = db.prepare('SELECT id, project_id FROM tasks WHERE id = ?').get(T[parentTitle]);
+    const n = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE parent_id = ?').get(parent.id).n;
+    const id = Number(addSub.run(parent.project_id, parent.id, title, status, 'medium', who, U.aina, due === null ? null : day(due), n, ago(created),
+      status === 'done' ? ago(created - 1) : null).lastInsertRowid);
+    T[title] = id;
+    act(U.aina, parent.project_id, id, 'task.created', `added the subtask “${title}” to “${parentTitle}”`, ago(created));
+  };
+  sub('Prepare presentation slides', 'Outline the story', 'done', U.aina, -2, 9);
+  sub('Prepare presentation slides', 'Draft the slides', 'doing', U.mei, 4, 8);
+  sub('Draft the slides', 'Architecture diagram slide', 'todo', U.mei, 3, 6);
+  sub('Draft the slides', 'Screenshots slide', 'todo', U.daniel, 5, 6);
+  sub('Prepare presentation slides', 'Speaker notes', 'todo', U.aina, 7, 8);
+  sub('Set up hosting on Render', 'Add a custom domain', 'todo', U.farid, 2, 4);
+  sub('Chapter 5: Testing results', 'Collect unit test output', 'todo', U.daniel, 9, 5);
+
+  const addRepeat = db.prepare(`INSERT INTO tasks (project_id, title, description, status, priority, assignee_id, created_by, due_date, position, created_at, recurrence)
+    VALUES (?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?)`);
+  addRepeat.run(P.report, 'Weekly supervisor update', 'Send progress and blockers to the supervisor', 'medium', U.aina, U.aina, day(2), 20, ago(14), 'weekly');
+  addRepeat.run(P.web, 'Back up the database', 'Download a copy of the SQLite file', 'low', U.farid, U.aina, day(6), 20, ago(12), 'monthly');
 
   const addComment = db.prepare('INSERT INTO comments (task_id, user_id, body, created_at) VALUES (?, ?, ?, ?)');
   const comments = [

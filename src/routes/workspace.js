@@ -140,7 +140,12 @@ router.post('/billing/downgrade', requireRole('owner'), (req, res) => {
 
 // ---- Settings ----
 router.get('/settings', (req, res) => {
-  res.render('settings', { title: 'Settings', labels: q.labels.all(req.workspace.id), labelColors: LABEL_COLORS });
+  res.render('settings', {
+    title: 'Settings',
+    labels: q.labels.all(req.workspace.id),
+    labelColors: LABEL_COLORS,
+    pushAvailable: require('../push').enabled(),
+  });
 });
 
 router.post('/settings/profile', (req, res) => {

@@ -12,18 +12,22 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Kanban boards | To do / In progress / Done columns with drag and drop, saved instantly. |
 | Tasks | Title, description, priority, assignee, due date, labels. Overdue tasks are flagged. |
 | Checklists | Break a task into steps; the card shows progress like `2/5`. |
+| Subtasks | Tasks inside tasks, up to three levels deep. Each has its own assignee, due date and status; the parent card shows `1/3`. |
+| Recurring tasks | Repeat daily, weekly or monthly. Mark one Done and the next is created automatically with the due date moved forward. |
+| Attachments | Attach files to a task (5 MB each, 10 per task, a storage quota per plan). Images preview inline; everything else downloads. |
 | Labels | Workspace-wide colour labels such as Bug or Design, managed by admins. |
 | Board filters | Filter a board by text, assignee, label, priority or due date. |
 | Search | One page to search every task, with filters, sorting and pagination. |
 | Calendar | Month view of due dates, coloured by project, with an "only mine" toggle. |
 | Archiving | Archive finished projects to hide them without deleting anything. |
+| Export and import | Download a project as JSON and import it into any workspace. Assignees are matched by email, labels by name. |
 
 ### Collaboration
 | Feature | What it does |
 |---|---|
 | Comments | Discuss work on the task page. |
 | @mentions | Type `@firstname`; the person is highlighted and notified. |
-| Notifications | Bell with unread count. You hear about assignments, mentions, comments on your tasks, and completions. |
+| Notifications | Bell with unread count for assignments, mentions, comments on your tasks, and completions. Optional email (assignments and mentions) and browser push alerts. |
 | Activity log | Every change is recorded: per task, per project, and workspace-wide with day grouping. |
 | Team chat | Real-time chat (Socket.IO): #general, one channel per project, and private direct messages. Typing indicator, online status, unread badges, @mentions. |
 | Live board | When a teammate changes a board, everyone viewing it sees the update instantly. |
@@ -37,6 +41,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Reports (Pro) | Completion rate, week-on-week change, average days to finish, tasks completed per week, workload per member, open work by priority, project health. Every chart has a table view. |
 | CSV export (Pro) | Download any filtered task list. Cells are escaped so spreadsheets cannot run them as formulas. |
 | Roles | Owner, Admin and Member, enforced on the server. See the table on the Team page. |
+| Several workspaces | One account can belong to up to five workspaces and switch between them from the sidebar. Create one, or join another with an invite link. |
 | Billing | Free and Pro plans, usage bars, upgrade / downgrade, billing history. |
 
 ### Engineering
@@ -44,7 +49,10 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 - **Security:** bcrypt passwords, CSRF tokens on every form and API call, signed HTTP-only cookies, HTML-escaped user content, CSV formula-injection protection.
 - **Database migrations:** versioned with `PRAGMA user_version`, so existing databases upgrade automatically and safely.
 - **Real-time:** Socket.IO pushes chat messages, presence, notifications and board changes. Sockets only receive; every change still goes through a checked HTTP route.
-- **Automated tests:** 19 end-to-end tests that boot the real app on a throwaway database (`npm test`).
+- **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses.
+- **Safe uploads:** files are stored under random names, served only through an authenticated, workspace-checked route as downloads (images inline) with `nosniff` and a sandbox CSP, and removed when their task or project is deleted.
+- **Hardened inputs:** project imports are validated and clamped field by field; push subscriptions are only accepted from the real push services, so a user cannot aim the server at internal URLs.
+- **Automated tests:** 70 end-to-end tests that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
 ## Screenshots
@@ -309,6 +317,11 @@ erDiagram
 ## Requirements
 
 - Node.js **22.13 or newer** (uses the built-in `node:sqlite` module, so there is no database server to install).
+- Optional: a [Resend](https://resend.com) API key for email, and VAPID keys for browser push (see [Configuration](#configuration)).
+
+## Configuration
+
+Everything beyond `PORT`, `DB_PATH` and `SESSION_SECRET` is optional and switches a feature on. The full list is in the [Deploy](#deploy) section. With none of them set, the app runs with in-app notifications only.
 
 ## Run it
 
@@ -351,11 +364,18 @@ TugasHub needs a host that keeps a **server running** (for live chat) and gives 
    | `SESSION_SECRET` | a long random string | Keeps people logged in across redeploys |
    | `SEED_DEMO` | `1` (optional) | Fills an empty database with the demo team on first start |
    | `JITSI_URL` | e.g. `https://meet.jit.si` (optional) | Jitsi server for video meetings. Defaults to the public meet.jit.si |
+   | `DEMO_LOGIN` | `1` (optional) | Shows a "Try the live demo" button that signs visitors in as the demo owner. Needs `SEED_DEMO=1` or `npm run seed` first |
+   | `APP_URL` | e.g. `https://tugashub.example.com` (optional) | Used for links in emails |
+   | `RESEND_API_KEY`, `MAIL_FROM` | optional | Turns on email notifications. `MAIL_FROM` must use a domain verified in Resend |
+   | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | Turns on browser push. Create the keys with `npx web-push generate-vapid-keys` |
+   | `UPLOAD_DIR` | optional | Where attachments are stored. Defaults to an `uploads` folder next to the database, so it lands on the volume |
 
 4. Set the health check path to `/health`.
 5. Generate a domain, or add your own (below).
 
-Every push to `main` redeploys. The data stays on the volume.
+Every push to `main` redeploys. The data, including attachments, stays on the volume.
+
+Run **one instance only**: SQLite is a single file, so do not add replicas.
 
 ### Custom domain on Cloudflare
 
@@ -376,13 +396,16 @@ cloudflared tunnel route dns tugashub demo.example.com
 cloudflared tunnel run --url http://localhost:3000 tugashub
 ```
 
-> The demo password is public in this README. On a live site anyone can log in as the demo owner, so treat the demo workspace as a sandbox and run `npm run reset` (or redeploy with a fresh volume) when needed.
+> The demo password is public in this README. On a live site anyone can log in as the demo owner, so treat the demo workspace as a sandbox and run `npm run reset` (or redeploy with a fresh volume) when needed. Email addresses on the reserved `.test` domain can never be registered or emailed.
 
 ## Project structure
 
 ```
 src/
   server.js              Starts the HTTP server (auto-seeds when SEED_DEMO=1)
+  mailer.js              Email through Resend (a no-op without a key)
+  push.js                Web push, with a whitelist of real push-service hosts
+  upload.js              Multipart parsing (logged-in users only)
   app.js                 Express app: sessions, view helpers, route mounting
   db.js                  SQLite connection and versioned migrations
   plans.js               Free / Pro plan limits and features
@@ -392,7 +415,9 @@ src/
   seed.js                Demo data
   services/
     tasks.js             Shared task search/filter engine, moving tasks between columns
-    activity.js          Activity log, notifications, @mention parsing and rendering
+    activity.js          Activity log, notifications (bell, email, push), @mention parsing and rendering
+    attachments.js       Storing, serving and removing uploaded files
+    projectio.js         Project export and import (JSON)
   routes/
     auth.js              Sign up (incl. invite links), log in, log out
     projects.js          Dashboard, projects, boards, archiving
@@ -400,11 +425,15 @@ src/
     views.js             Search, CSV export, calendar, reports
     feed.js              Notifications and activity log
     workspace.js         Team and roles, billing, settings, labels
+    workspaces.js        Switching, creating and joining workspaces
+    push.js              Push subscriptions and notification preferences
 views/                   EJS templates (partials/ holds the shell and shared pieces)
 public/
   css/style.css          All styling, light and dark mode
   js/app.js              Drag and drop, filters, dialogs, mention chips, chart tooltips
-test/app.test.js         End-to-end tests
+  js/pwa.js              Service worker registration and the push switch
+  sw.js, manifest.webmanifest, offline.html, icons/   Installable app files
+test/*.test.js           End-to-end tests (helpers/ holds the shared test browser)
 data/                    SQLite database and session secret (created at runtime, git-ignored)
 ```
 
@@ -412,10 +441,13 @@ data/                    SQLite database and session secret (created at runtime,
 
 ```
 workspaces      (id, name, plan, invite_code, created_at)
-users           (id, workspace_id, name, email, password_hash, role, created_at)
+users           (id, workspace_id, name, email, password_hash, role, created_at,
+                 last_login_at, email_notify)        -- one row per workspace membership;
+                                                     -- rows sharing an email are one person
 projects        (id, workspace_id, name, description, color, archived_at, created_at)
 tasks           (id, project_id, title, description, status, priority, assignee_id,
-                 created_by, due_date, position, completed_at, meeting_id, created_at)
+                 created_by, due_date, position, completed_at, meeting_id, created_at,
+                 recurrence, recurred, parent_id)    -- parent_id makes a subtask
 labels          (id, workspace_id, name, color)
 task_labels     (task_id, label_id)
 checklist_items (id, task_id, text, done, position, created_at)
@@ -428,6 +460,8 @@ messages        (id, channel_id, user_id, body, created_at)
 channel_reads   (user_id, channel_id, last_read_id)
 meetings        (id, workspace_id, project_id, title, room, started_by, notes,
                  notes_updated_by, notes_updated_at, created_at, ended_at)
+attachments     (id, task_id, user_id, filename, stored_name, size, created_at)
+push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at)
 ```
 
 Deleting a workspace, project or task cascades to its children. Removing a member leaves their tasks unassigned and keeps their comments and history.
@@ -435,5 +469,8 @@ Deleting a workspace, project or task cascades to its children. Removing a membe
 ## Notes and limits
 
 - Payments are **simulated**: upgrading records a billing event but charges nothing. A real version would use a payment provider such as Stripe or Billplz.
-- Invites work by link only, and notifications are in-app only. No emails are sent.
-- Each user belongs to one workspace.
+- Invites work by link only. Email notifications need a Resend key; without one, notifications stay in the app (and push, if enabled).
+- A person's name and password are shared across their workspaces, but each workspace keeps its own role, notifications and display name.
+- Subtasks count towards workspace totals (workload, calendar, search) but not towards a project's progress bar, which counts top-level tasks.
+- Project export leaves out comments, history and attachments.
+- Attachments are not virus-scanned.

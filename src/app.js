@@ -73,7 +73,12 @@ Object.assign(app.locals, {
   initials: (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join(''),
 });
 
-app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  // The service worker and manifest must always be re-checked, or updates never reach installed apps.
+  setHeaders(res, file) {
+    if (/[\\/](sw\.js|manifest\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 // Used by the hosting platform to check the app is up (no session needed).
 app.get('/health', (req, res) => {
@@ -107,6 +112,7 @@ app.get('/', (req, res) => {
 app.use(require('./routes/auth').router);
 app.use(require('./routes/workspaces').router); // before the routers that require login for every path
 app.use(require('./routes/feed').router);
+app.use(require('./routes/push').router);
 app.use(require('./routes/chat').router);
 app.use(require('./routes/meetings').router);
 app.use(require('./routes/views').router); // before tasks: owns /tasks and /tasks/export.csv
