@@ -214,6 +214,65 @@ const migrations = [
 
   ALTER TABLE tasks ADD COLUMN meeting_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL;
   `,
+
+  // v5: one person can belong to several workspaces. Each workspace keeps its own
+  // row in users (a "membership"); rows sharing an email are the same person.
+  // Email is now unique per workspace instead of globally.
+  `
+  CREATE TABLE users_new (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id  INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,
+    email         TEXT NOT NULL COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'admin', 'member')),
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    last_login_at TEXT,
+    UNIQUE (workspace_id, email)
+  );
+  INSERT INTO users_new (id, workspace_id, name, email, password_hash, role, created_at)
+    SELECT id, workspace_id, name, email, password_hash, role, created_at FROM users;
+  DROP TABLE users;
+  ALTER TABLE users_new RENAME TO users;
+  CREATE INDEX idx_users_workspace ON users(workspace_id);
+  CREATE INDEX idx_users_email ON users(email);
+  `,
+
+  // v6: recurring tasks and subtasks (a subtask is a task with a parent).
+  `
+  ALTER TABLE tasks ADD COLUMN recurrence TEXT;
+  ALTER TABLE tasks ADD COLUMN recurred INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tasks ADD COLUMN parent_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE;
+  CREATE INDEX idx_tasks_parent ON tasks(parent_id);
+  `,
+
+  // v7: file attachments on tasks. The files live on disk; this table indexes them.
+  `
+  CREATE TABLE attachments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    filename    TEXT NOT NULL,
+    stored_name TEXT NOT NULL UNIQUE,
+    size        INTEGER NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_attachments_task ON attachments(task_id);
+  `,
+
+  // v8: email and web-push notification preferences and push subscriptions.
+  `
+  ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE push_subscriptions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint   TEXT NOT NULL UNIQUE,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_push_user ON push_subscriptions(user_id);
+  `,
 ];
 
 function migrate() {
@@ -237,4 +296,4 @@ function migrate() {
 
 migrate();
 
-module.exports = { db, tx };
+module.exports = { db, tx, dbPath };

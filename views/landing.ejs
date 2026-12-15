@@ -21,6 +21,13 @@
         <a class="btn btn-primary" href="/signup">Create a free workspace</a>
         <a class="btn btn-ghost" href="/login">I already have an account</a>
       </div>
+      <% if (demo) { %>
+      <form class="demo-cta" method="post" action="/demo">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-accent-outline" type="submit">Try the live demo</button>
+        <span class="muted small">No sign-up. You get a workspace full of sample data.</span>
+      </form>
+      <% } %>
     </div>
 
     <div class="hero-board" aria-hidden="true">
@@ -87,6 +94,6 @@
 </main>
 
 <footer class="site-footer">
-  <div class="container">© <%= new Date().getFullYear() %> <%= appName %>. Built as a UTHM mini project.</div>
+  <div class="container">© <%= new Date().getFullYear() %> <%= appName %>. A portfolio project by Muaz Ramzi.</div>
 </footer>
 <%- include('partials/foot') %>

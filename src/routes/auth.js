@@ -13,7 +13,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const workspaceByInvite = db.prepare('SELECT * FROM workspaces WHERE invite_code = ?');
 const memberCount = db.prepare('SELECT COUNT(*) AS n FROM users WHERE workspace_id = ?');
-const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
+// One person can have a membership row in several workspaces. Prefer the one used last.
+const usersByEmail = db.prepare(`
+  SELECT * FROM users WHERE email = ?
+  ORDER BY last_login_at IS NULL, last_login_at DESC, id`);
+const touchLogin = db.prepare("UPDATE users SET last_login_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?");
 const insertWorkspace = db.prepare('INSERT INTO workspaces (name, invite_code) VALUES (?, ?)');
 const insertUser = db.prepare('INSERT INTO users (workspace_id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)');
 
@@ -21,12 +25,17 @@ function newInviteCode() {
   return crypto.randomBytes(9).toString('base64url');
 }
 
-function startSession(req, userId) {
-  req.session.userId = userId;
+/** Log a membership in. email ties the session to the person, not one workspace. */
+function startSession(req, user) {
+  req.session.userId = user.id;
+  req.session.email = user.email.toLowerCase();
   req.session.csrf = crypto.randomBytes(24).toString('hex');
+  touchLogin.run(user.id);
 }
 
 router.get('/signup', (req, res) => {
+  // Someone already logged in who opens an invite link joins from their account.
+  if (req.user && req.query.invite) return res.redirect(`/join/${encodeURIComponent(String(req.query.invite))}`);
   if (req.user) return res.redirect('/dashboard');
   const invite = req.query.invite ? workspaceByInvite.get(String(req.query.invite)) : null;
   res.render('auth/signup', { title: 'Create account', invite, inviteCode: req.query.invite || '', values: {}, error: null });
@@ -49,7 +58,9 @@ router.post('/signup', (req, res) => {
   if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
   if (password.length < 8) return fail('Password must be at least 8 characters.');
   if (!invite && !workspaceName) return fail('Give your workspace a name.');
-  if (userByEmail.get(email)) return fail('An account with this email already exists. Log in instead.');
+  // .test is a reserved TLD that can never be a real mailbox; the demo accounts live there.
+  if (/@demo\.test$/i.test(email)) return fail('That email domain is reserved for demo accounts. Use your own email.');
+  if (usersByEmail.get(email)) return fail('An account with this email already exists. Log in instead.');
 
   if (invite) {
     const limit = planFor(invite).maxMembers;
@@ -72,23 +83,39 @@ router.post('/signup', (req, res) => {
     return id;
   });
 
-  startSession(req, userId);
+  startSession(req, { id: userId, email });
   setFlash(req, 'success', invite ? `Welcome to ${invite.name}!` : 'Your workspace is ready. Create your first project.');
   res.redirect('/dashboard');
 });
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/dashboard');
-  res.render('auth/login', { title: 'Log in', values: {}, error: null });
+  res.render('auth/login', { title: 'Log in', values: {}, error: null, demo: Boolean(demoUser()) });
 });
 
 router.post('/login', (req, res) => {
   const email = (req.body.email || '').trim().toLowerCase();
-  const user = userByEmail.get(email);
-  if (!user || !bcrypt.compareSync(req.body.password || '', user.password_hash)) {
-    return res.status(401).render('auth/login', { title: 'Log in', values: { email }, error: 'Email or password is incorrect.' });
+  const password = req.body.password || '';
+  const user = usersByEmail.all(email).find((u) => bcrypt.compareSync(password, u.password_hash));
+  if (!user) {
+    return res.status(401).render('auth/login', { title: 'Log in', values: { email }, error: 'Email or password is incorrect.', demo: Boolean(demoUser()) });
   }
-  startSession(req, user.id);
+  startSession(req, user);
+  res.redirect('/dashboard');
+});
+
+// ---- One-click demo ----
+// Only when DEMO_LOGIN=1 (set on the live portfolio site) and the seeded demo owner exists.
+const DEMO_EMAIL = 'aina@demo.test';
+function demoUser() {
+  if (process.env.DEMO_LOGIN !== '1') return null;
+  return usersByEmail.get(DEMO_EMAIL) || null;
+}
+
+router.post('/demo', (req, res) => {
+  const user = demoUser();
+  if (!user) return res.status(404).render('error', { title: 'Not found', message: 'The demo is not available on this site.' });
+  startSession(req, user);
   res.redirect('/dashboard');
 });
 
@@ -97,4 +124,4 @@ router.post('/logout', (req, res) => {
   res.redirect('/');
 });
 
-module.exports = { router, newInviteCode };
+module.exports = { router, newInviteCode, startSession, demoUser, DEFAULT_LABELS };

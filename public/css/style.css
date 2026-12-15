@@ -848,3 +848,35 @@ a.toast:hover { color: var(--bg); text-decoration: underline; }
   input, select, textarea { font-size: 16px; }
   h1 { font-size: 1.45rem; }
 }
+
+/* ---- Workspace switcher ---- */
+.ws-switch { position: relative; }
+.ws-switch > summary { list-style: none; cursor: pointer; }
+.ws-switch > summary::-webkit-details-marker { display: none; }
+.ws-switch .ws-card { width: 100%; }
+.ws-switch .ws-card:hover { background: var(--surface-3); }
+.ws-switch .ws-meta { flex: 1; }
+.ws-caret { color: var(--muted); display: inline-flex; transition: transform 0.15s; }
+.ws-switch[open] .ws-caret { transform: rotate(180deg); }
+.ws-menu {
+  margin-top: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px;
+}
+.ws-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--ink-2); font: inherit; font-size: 0.86rem; text-align: left; text-decoration: none; cursor: pointer;
+}
+.ws-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.ws-item:hover, a.ws-item:hover { background: var(--surface-2); color: var(--ink); }
+.ws-item.is-current { font-weight: 600; color: var(--ink); }
+.ws-manage { color: var(--muted); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 4px; padding-top: 9px; }
+.ws-avatar-sm { width: 22px; height: 22px; border-radius: 5px; font-size: 0.62rem; }
+.ws-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ws-list li { display: flex; align-items: center; gap: 12px; }
+.ws-list-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+
+/* ---- Demo login ---- */
+.btn-accent-outline { background: var(--surface); color: var(--accent); border-color: var(--accent); }
+.btn-accent-outline:hover { background: var(--accent-soft); color: var(--accent-hover); }
+.demo-cta { margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.demo-login { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; text-align: center; }

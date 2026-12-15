@@ -6,6 +6,7 @@ const cookieSession = require('cookie-session');
 
 const { db } = require('./db'); // creates / migrates tables on first load
 const { loadUser, flash, csrf } = require('./middleware');
+const { demoUser } = require('./routes/auth');
 const { PLANS, formatLimit } = require('./plans');
 const { ROLE_LABELS } = require('./permissions');
 const { icon } = require('./icons');
@@ -96,10 +97,11 @@ app.use(csrf);
 
 app.get('/', (req, res) => {
   if (req.user) return res.redirect('/dashboard');
-  res.render('landing', { title: 'Task management for small teams' });
+  res.render('landing', { title: 'Task management for small teams', demo: Boolean(demoUser()) });
 });
 
 app.use(require('./routes/auth').router);
+app.use(require('./routes/workspaces').router); // before the routers that require login for every path
 app.use(require('./routes/feed').router);
 app.use(require('./routes/chat').router);
 app.use(require('./routes/meetings').router);

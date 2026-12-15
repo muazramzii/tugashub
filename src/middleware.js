@@ -5,13 +5,22 @@ const { can, atLeast } = require('./permissions');
 const { unreadTotal } = require('./services/chat');
 
 const findUser = db.prepare(`
-  SELECT u.id, u.name, u.email, u.role, u.workspace_id,
+  SELECT u.id, u.name, u.email, u.role, u.workspace_id, u.email_notify,
          w.name AS workspace_name, w.plan, w.invite_code
   FROM users u JOIN workspaces w ON w.id = u.workspace_id
   WHERE u.id = ?
 `);
 const liveMeetings = db.prepare(`
   SELECT id, title FROM meetings WHERE workspace_id = ? AND ended_at IS NULL ORDER BY id DESC`);
+// Every workspace the same person (same email) belongs to, for the switcher.
+const myWorkspaces = db.prepare(`
+  SELECT u.id AS user_id, u.role, w.id, w.name, w.plan
+  FROM users u JOIN workspaces w ON w.id = u.workspace_id
+  WHERE u.email = ? ORDER BY w.name COLLATE NOCASE`);
+// Where to land if the membership we were using disappears (e.g. removed from a workspace).
+const latestMembership = db.prepare(`
+  SELECT id FROM users WHERE email = ?
+  ORDER BY last_login_at IS NULL, last_login_at DESC, id LIMIT 1`);
 const unreadCount = db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL');
 const sidebarProjects = db.prepare(`
   SELECT id, name, color FROM projects
@@ -22,8 +31,16 @@ function loadUser(req, res, next) {
   res.locals.path = req.path;
   res.locals.query = req.query;
   if (req.session.userId) {
-    const row = findUser.get(req.session.userId);
+    let row = findUser.get(req.session.userId);
+    if (!row && req.session.email) {
+      const next = latestMembership.get(req.session.email);
+      if (next) {
+        req.session.userId = next.id;
+        row = findUser.get(next.id);
+      }
+    }
     if (row) {
+      req.session.email = row.email;
       req.user = row;
       req.workspace = { id: row.workspace_id, name: row.workspace_name, plan: row.plan, invite_code: row.invite_code };
       res.locals.user = row;
@@ -31,6 +48,7 @@ function loadUser(req, res, next) {
       res.locals.plan = planFor(req.workspace);
       res.locals.can = can;
       res.locals.atLeast = atLeast;
+      res.locals.myWorkspaces = myWorkspaces.all(row.email);
       res.locals.unread = unreadCount.get(row.id).n;
       res.locals.chatUnread = unreadTotal(row);
       res.locals.navProjects = sidebarProjects.all(row.workspace_id);
