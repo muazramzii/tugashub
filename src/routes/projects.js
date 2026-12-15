@@ -16,7 +16,7 @@ const q = {
     SELECT p.*, COUNT(t.id) AS total,
            COALESCE(SUM(t.status = 'done'), 0) AS done,
            COALESCE(SUM(t.status != 'done' AND t.due_date < date('now', 'localtime')), 0) AS overdue
-    FROM projects p LEFT JOIN tasks t ON t.project_id = p.id
+    FROM projects p LEFT JOIN tasks t ON t.project_id = p.id AND t.parent_id IS NULL
     WHERE p.workspace_id = ? AND p.archived_at IS NULL
     GROUP BY p.id ORDER BY p.created_at DESC, p.id DESC`),
   archived: db.prepare('SELECT * FROM projects WHERE workspace_id = ? AND archived_at IS NOT NULL ORDER BY archived_at DESC'),

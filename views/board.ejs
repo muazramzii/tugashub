@@ -145,6 +145,12 @@
       </label>
       <label>Due date <input name="due_date" type="date"></label>
     </div>
+    <label>Repeats
+      <select name="recurrence">
+        <option value="">Does not repeat</option>
+        <% for (const [key, label] of Object.entries(RECURRENCE_LABEL)) { %><option value="<%= key %>"><%= label %></option><% } %>
+      </select>
+    </label>
     <% if (labels.length) { %>
     <fieldset class="label-picker">
       <legend>Labels</legend>

@@ -10,6 +10,7 @@ const { demoUser } = require('./routes/auth');
 const { PLANS, formatLimit } = require('./plans');
 const { ROLE_LABELS } = require('./permissions');
 const { icon } = require('./icons');
+const { RECURRENCE_LABEL } = require('./services/tasks');
 
 // Keep the session secret stable across restarts so people stay logged in.
 function sessionSecret() {
@@ -48,6 +49,7 @@ Object.assign(app.locals, {
   liveMeetings: [],
   PLANS,
   ROLE_LABELS,
+  RECURRENCE_LABEL,
   formatLimit,
   // Display names. (Not called "labels": views use that for task labels.)
   text: {

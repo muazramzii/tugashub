@@ -3,9 +3,14 @@ const { db } = require('../db');
 const STATUSES = ['todo', 'doing', 'done'];
 const PRIORITIES = ['low', 'medium', 'high'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RECURRENCES = ['daily', 'weekly', 'monthly'];
+const RECURRENCE_LABEL = { daily: 'Every day', weekly: 'Every week', monthly: 'Every month' };
+const MAX_SUBTASK_DEPTH = 3; // a task, its subtasks, and their subtasks
+const MAX_SUBTASKS_PER_TASK = 50;
 
 const q = {
-  columnIds: db.prepare('SELECT id FROM tasks WHERE project_id = ? AND status = ? AND id != ? ORDER BY position, id'),
+  // Siblings only: top-level tasks are ordered among themselves, subtasks among their parent's children.
+  columnIds: db.prepare('SELECT id FROM tasks WHERE project_id = ? AND status = ? AND id != ? AND parent_id IS ? ORDER BY position, id'),
   setStatusPos: db.prepare(`
     UPDATE tasks SET status = ?, position = ?,
       completed_at = CASE WHEN ? = 'done' THEN COALESCE(completed_at, datetime('now')) ELSE NULL END
@@ -16,7 +21,7 @@ const q = {
 
 /** Put a task into a column at the given index and renumber that column. */
 function moveTask(task, status, index = Infinity) {
-  const ids = q.columnIds.all(task.project_id, status, task.id).map((r) => r.id);
+  const ids = q.columnIds.all(task.project_id, status, task.id, task.parent_id ?? null).map((r) => r.id);
   const at = Math.max(0, Math.min(Number.isFinite(index) ? index : ids.length, ids.length));
   ids.splice(at, 0, task.id);
   ids.forEach((id, i) => {
@@ -94,9 +99,9 @@ function tasksDueBetween(workspaceId, userId, from, to, f = {}) {
     .all(...params, from, to);
 }
 
-/** All tasks of one project, for the board. */
+/** Top-level tasks of one project, for the board. Subtasks live on their parent's page. */
 function projectTasks(projectId) {
-  return attachMeta(db.prepare(`${SELECT_TASK} WHERE t.project_id = ? ORDER BY t.position, t.id`).all(projectId));
+  return attachMeta(db.prepare(`${SELECT_TASK} WHERE t.project_id = ? AND t.parent_id IS NULL ORDER BY t.position, t.id`).all(projectId));
 }
 
 /** Add labels, checklist progress and comment counts to a list of tasks. */
@@ -109,6 +114,8 @@ function attachMeta(tasks) {
     t.checklist_total = 0;
     t.checklist_done = 0;
     t.comment_count = 0;
+    t.subtask_total = 0;
+    t.subtask_done = 0;
     return [t.id, t];
   }));
   for (const r of db.prepare(`
@@ -125,7 +132,86 @@ function attachMeta(tasks) {
     SELECT task_id, COUNT(*) AS n FROM comments WHERE task_id IN (${marks}) GROUP BY task_id`).all(...ids)) {
     byTask.get(r.task_id).comment_count = r.n;
   }
+  for (const r of db.prepare(`
+    SELECT parent_id, COUNT(*) AS total, SUM(status = 'done') AS done FROM tasks
+    WHERE parent_id IN (${marks}) GROUP BY parent_id`).all(...ids)) {
+    Object.assign(byTask.get(r.parent_id), { subtask_total: r.total, subtask_done: r.done || 0 });
+  }
   return tasks;
+}
+
+// ---- Recurring tasks ----
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+/** Add one period to a YYYY-MM-DD date. Monthly keeps the day, clamped to short months (31 Jan -> 28 Feb). */
+function addPeriod(date, recurrence) {
+  const [y, m, d] = date.split('-').map(Number);
+  if (recurrence === 'monthly') {
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); // days in the next month
+    return ymd(new Date(Date.UTC(y, m, Math.min(d, last))));
+  }
+  return ymd(new Date(Date.UTC(y, m - 1, d + (recurrence === 'weekly' ? 7 : 1))));
+}
+
+/** The due date of the next occurrence: one period after this one, and never in the past. */
+function nextDueDate(due, recurrence, today = ymd(new Date())) {
+  let next = due || today;
+  do next = addPeriod(next, recurrence); while (next < today);
+  return next;
+}
+
+/**
+ * When a recurring task is completed, create the next occurrence (once per task).
+ * Runs inside the caller's transaction. Returns { id, due } for the new task, or null.
+ */
+function spawnRecurrence(task, { actorId, today } = {}) {
+  if (!task.recurrence || task.recurred || task.parent_id) return null;
+  const due = nextDueDate(task.due_date, task.recurrence, today);
+  const pos = db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS pos FROM tasks WHERE project_id = ? AND status = 'todo' AND parent_id IS NULL").get(task.project_id).pos;
+  const id = Number(db.prepare(`
+    INSERT INTO tasks (project_id, title, description, status, priority, assignee_id, created_by, due_date, position, recurrence)
+    VALUES (?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?)`)
+    .run(task.project_id, task.title, task.description, task.priority, task.assignee_id, task.created_by ?? actorId ?? null, due, pos, task.recurrence).lastInsertRowid);
+  db.prepare('INSERT INTO task_labels (task_id, label_id) SELECT ?, label_id FROM task_labels WHERE task_id = ?').run(id, task.id);
+  db.prepare(`INSERT INTO checklist_items (task_id, text, position)
+    SELECT ?, text, position FROM checklist_items WHERE task_id = ? ORDER BY position, id`).run(id, task.id);
+  db.prepare('UPDATE tasks SET recurred = 1 WHERE id = ?').run(task.id);
+  return { id, due };
+}
+
+// ---- Subtasks ----
+
+/** How deep a task sits: 1 for a top-level task, 2 for its subtask, and so on. */
+function depthOf(taskId) {
+  return db.prepare(`
+    WITH RECURSIVE chain(id, parent_id, depth) AS (
+      SELECT id, parent_id, 1 FROM tasks WHERE id = ?
+      UNION ALL SELECT t.id, t.parent_id, c.depth + 1 FROM tasks t JOIN chain c ON t.id = c.parent_id
+    ) SELECT MAX(depth) AS depth FROM chain`).get(taskId).depth;
+}
+
+/** The task's ancestors, outermost first, for breadcrumbs. */
+function ancestorsOf(taskId) {
+  return db.prepare(`
+    WITH RECURSIVE chain(id, parent_id, title, depth) AS (
+      SELECT p.id, p.parent_id, p.title, 1 FROM tasks t JOIN tasks p ON p.id = t.parent_id WHERE t.id = ?
+      UNION ALL SELECT p.id, p.parent_id, p.title, c.depth + 1 FROM tasks p JOIN chain c ON p.id = c.parent_id
+    ) SELECT id, title FROM chain ORDER BY depth DESC`).all(taskId);
+}
+
+/** The task and every subtask below it. */
+function withDescendants(taskId) {
+  return db.prepare(`
+    WITH RECURSIVE tree(id) AS (
+      SELECT id FROM tasks WHERE id = ?
+      UNION ALL SELECT t.id FROM tasks t JOIN tree ON t.parent_id = tree.id
+    ) SELECT id FROM tree`).all(taskId).map((r) => r.id);
+}
+
+function subtasksOf(taskId) {
+  return attachMeta(db.prepare(`${SELECT_TASK} WHERE t.parent_id = ? ORDER BY t.position, t.id`).all(taskId));
 }
 
 function workspaceLabels(workspaceId) {
@@ -144,6 +230,7 @@ function filterQuery(f, changes = {}) {
 }
 
 module.exports = {
-  STATUSES, PRIORITIES, DATE_RE,
+  STATUSES, PRIORITIES, DATE_RE, RECURRENCES, RECURRENCE_LABEL, MAX_SUBTASK_DEPTH, MAX_SUBTASKS_PER_TASK,
+  addPeriod, nextDueDate, spawnRecurrence, depthOf, ancestorsOf, withDescendants, subtasksOf,
   moveTask, parseFilters, searchTasks, tasksDueBetween, projectTasks, attachMeta, workspaceLabels, filterQuery,
 };
