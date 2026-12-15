@@ -33,35 +33,34 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #131514;
-    --surface: #1b1e1d;
-    --surface-2: #232726;
-    --surface-3: #2c312f;
-    --ink: #eceeed;
-    --ink-2: #c9cdcb;
-    --muted: #979d9a;
-    --line: #2d3230;
-    --accent: #3fa57a;
-    --accent-hover: #4fb98b;
-    --accent-soft: #1e3a2e;
-    --on-accent: #0c1511;
-    --danger: #f0786c;
-    --danger-soft: #3a1f1c;
-    --warn: #f0a35c;
-    --warn-soft: #3a2a1a;
-    --info: #8db3ef;
-    --info-soft: #1d2a40;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --status-todo: #8b9290;
-    --status-doing: #3987e5;
-    --status-done: #3fa57a;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-    --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.5);
+/* theme.js always sets data-theme to the resolved theme ("system" follows the OS). */
+:root[data-theme="dark"] {
+  --bg: #131514;
+  --surface: #1b1e1d;
+  --surface-2: #232726;
+  --surface-3: #2c312f;
+  --ink: #eceeed;
+  --ink-2: #c9cdcb;
+  --muted: #979d9a;
+  --line: #2d3230;
+  --accent: #3fa57a;
+  --accent-hover: #4fb98b;
+  --accent-soft: #1e3a2e;
+  --on-accent: #0c1511;
+  --danger: #f0786c;
+  --danger-soft: #3a1f1c;
+  --warn: #f0a35c;
+  --warn-soft: #3a2a1a;
+  --info: #8db3ef;
+  --info-soft: #1d2a40;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --status-todo: #8b9290;
+  --status-doing: #3987e5;
+  --status-done: #3fa57a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.5);
     color-scheme: dark;
-  }
 }
 
 /* ---------- Base ---------- */
@@ -909,3 +908,11 @@ button.ws-item:hover, a.ws-item:hover { background: var(--surface-2); color: var
 .check-row input { width: auto; flex: none; }
 .push-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .push-box h3 { margin: 0 0 4px; font-size: 0.95rem; }
+
+/* ---------- Theme toggle ---------- */
+/* One button, three icons; only the one for the current choice shows. */
+.theme-toggle > span { display: none; }
+html[data-theme-pref="light"] .theme-toggle .ic-light,
+html[data-theme-pref="dark"] .theme-toggle .ic-dark,
+html[data-theme-pref="system"] .theme-toggle .ic-system { display: inline-flex; }
+.site-nav .theme-toggle { color: var(--ink-2); }
