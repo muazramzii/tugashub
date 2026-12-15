@@ -1,13 +1,17 @@
+const fs = require('fs');
 const express = require('express');
 const { db, tx } = require('../db');
 const { requireAuth, setFlash } = require('../middleware');
-const { can } = require('../permissions');
+const { can, atLeast } = require('../permissions');
 const { logActivity, notify, findMentions, renderComment, quote } = require('../services/activity');
 const {
   STATUSES, PRIORITIES, DATE_RE, RECURRENCES, RECURRENCE_LABEL, MAX_SUBTASK_DEPTH, MAX_SUBTASKS_PER_TASK,
-  moveTask, workspaceLabels, spawnRecurrence, depthOf, ancestorsOf, subtasksOf,
+  moveTask, workspaceLabels, spawnRecurrence, depthOf, ancestorsOf, subtasksOf, withDescendants,
 } = require('../services/tasks');
+const { planFor } = require('../plans');
 const { boardChanged } = require('../realtime');
+const { uploadProblem, MAX_FILE_BYTES } = require('../upload');
+const attachments = require('../services/attachments');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -135,6 +139,9 @@ function renderTask(req, res, { error = null, task = req.task, status = 200 } = 
     labels: workspaceLabels(req.workspace.id),
     members,
     checklist: q.checklist.all(req.task.id),
+    attachments: attachments.forTask(req.task.id),
+    attachmentLimits: { maxFileMB: MAX_FILE_BYTES / 1024 / 1024, perTask: attachments.MAX_PER_TASK,
+      usedMB: attachments.storageUsed(req.workspace.id) / 1024 / 1024, quotaMB: planFor(req.workspace).maxStorageMB },
     subtasks: subtasksOf(req.task.id),
     ancestors: ancestorsOf(req.task.id),
     canAddSubtask: depthOf(req.task.id) < MAX_SUBTASK_DEPTH,
@@ -225,14 +232,84 @@ router.post('/tasks/:id/move', loadTask, (req, res) => {
 });
 
 router.post('/tasks/:id/delete', loadTask, (req, res) => {
+  const files = attachments.namesForTasks(withDescendants(req.task.id));
   tx(() => {
     q.deleteTask.run(req.task.id);
     logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: req.task.project_id,
       action: 'task.deleted', summary: `deleted ${quote(req.task.title)}` });
   });
+  attachments.removeFiles(files);
   boardChanged(req.task.project_id, req.user);
   setFlash(req, 'success', 'Task deleted.');
   res.redirect(req.task.parent_id ? `/tasks/${req.task.parent_id}#subtasks` : `/projects/${req.task.project_id}`);
+});
+
+// ---- Attachments ----
+router.post('/tasks/:id/attachments', loadTask, (req, res) => {
+  const back = `/tasks/${req.task.id}#attachments`;
+  const fail = (message) => {
+    setFlash(req, 'error', message);
+    return res.redirect(back);
+  };
+  const problem = uploadProblem(req);
+  if (problem) return fail(problem);
+  if (!req.file) return fail('Choose a file to attach.');
+  if (!req.file.size) return fail('That file is empty.');
+  if (attachments.countForTask(req.task.id) >= attachments.MAX_PER_TASK) {
+    return fail(`A task can have up to ${attachments.MAX_PER_TASK} attachments.`);
+  }
+  const quota = planFor(req.workspace).maxStorageMB * 1024 * 1024;
+  if (attachments.storageUsed(req.workspace.id) + req.file.size > quota) {
+    return fail(`Your workspace is out of attachment storage (${planFor(req.workspace).maxStorageMB} MB on the ${planFor(req.workspace).name} plan).`);
+  }
+  tx(() => {
+    attachments.add({ taskId: req.task.id, userId: req.user.id, file: req.file });
+    logActivity({ ...ctx(req), action: 'attachment.added',
+      summary: `attached ${quote(attachments.cleanFilename(req.file.originalname))} to ${quote(req.task.title)}` });
+  });
+  boardChanged(req.task.project_id, req.user);
+  res.redirect(back);
+});
+
+router.get('/attachments/:attId', (req, res) => {
+  const a = attachments.find(Number(req.params.attId), req.workspace.id);
+  const full = a && attachments.fileFor(a.stored_name);
+  if (!full || !fs.existsSync(full)) {
+    return res.status(404).render('error', { title: 'Not found', message: 'That file does not exist in your workspace.' });
+  }
+  const inline = attachments.inlineType(a.filename);
+  // Uploaded files are untrusted: never let the browser guess a type or run anything from them.
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    'Cache-Control': 'private, max-age=0',
+  });
+  if (inline && req.query.download !== '1') {
+    res.type(inline);
+    res.set('Content-Disposition', 'inline');
+  } else {
+    // attachment() sets the type from the file name, so override it afterwards.
+    res.attachment(a.filename);
+    res.type('application/octet-stream');
+  }
+  res.sendFile(full, { dotfiles: 'allow' });
+});
+
+router.post('/attachments/:attId/delete', (req, res) => {
+  const a = attachments.find(Number(req.params.attId), req.workspace.id);
+  if (!a) return res.status(404).render('error', { title: 'Not found', message: 'That file does not exist in your workspace.' });
+  if (a.user_id !== req.user.id && !atLeast(req.user, 'admin')) {
+    setFlash(req, 'error', 'You can only remove files you attached. Admins can remove any file.');
+  } else {
+    tx(() => {
+      attachments.deleteRow(a);
+      logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: a.project_id, taskId: a.task_id,
+        action: 'attachment.removed', summary: `removed ${quote(a.filename)} from ${quote(a.task_title)}` });
+    });
+    attachments.removeFiles([a.stored_name]);
+    boardChanged(a.project_id, req.user);
+  }
+  res.redirect(`/tasks/${a.task_id}#attachments`);
 });
 
 // ---- Subtasks ----

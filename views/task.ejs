@@ -142,6 +142,46 @@
         </form>
       </section>
 
+      <section class="card" id="attachments">
+        <div class="section-head">
+          <h2>Attachments <% if (attachments.length) { %><span class="muted">(<%= attachments.length %>)</span><% } %></h2>
+          <span class="muted small"><%= attachmentLimits.usedMB.toFixed(1) %> of <%= attachmentLimits.quotaMB %> MB used</span>
+        </div>
+        <% if (attachments.length) { %>
+        <ul class="attachment-list">
+          <% for (const a of attachments) { %>
+          <li>
+            <% if (a.inline) { %>
+              <a class="attachment-thumb" href="/attachments/<%= a.id %>" target="_blank" rel="noopener"><img src="/attachments/<%= a.id %>" alt="" loading="lazy"></a>
+            <% } else { %>
+              <span class="attachment-icon" aria-hidden="true"><%- icon('paperclip', 18) %></span>
+            <% } %>
+            <span class="attachment-meta">
+              <a href="/attachments/<%= a.id %><%= a.inline ? '?download=1' : '' %>"><%= a.filename %></a>
+              <span class="muted small"><%= a.size < 1024 * 1024 ? Math.max(1, Math.round(a.size / 1024)) + ' KB' : (a.size / 1024 / 1024).toFixed(1) + ' MB' %> · <%= a.user_name || 'Former member' %> · <%= timeAgo(a.created_at) %></span>
+            </span>
+            <% if (a.user_id === user.id || atLeast(user, 'admin')) { %>
+            <form method="post" action="/attachments/<%= a.id %>/delete" data-confirm="Remove <%= a.filename %>?">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="icon-btn icon-btn-sm" type="submit" aria-label="Remove <%= a.filename %>"><%- icon('x', 14) %></button>
+            </form>
+            <% } %>
+          </li>
+          <% } %>
+        </ul>
+        <% } %>
+        <% if (attachments.length < attachmentLimits.perTask) { %>
+        <form method="post" action="/tasks/<%= task.id %>/attachments" enctype="multipart/form-data" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="file" name="file" required aria-label="File to attach">
+          <button class="btn btn-ghost" type="submit">Upload</button>
+        </form>
+        <p class="hint">Up to <%= attachmentLimits.maxFileMB %> MB per file, <%= attachmentLimits.perTask %> files per task.</p>
+        <% } else { %>
+        <p class="muted small">This task has the maximum of <%= attachmentLimits.perTask %> attachments.</p>
+        <% } %>
+      </section>
+
       <section class="card" id="comments">
         <h2>Comments <span class="muted">(<%= comments.length %>)</span></h2>
         <% if (comments.length) { %>

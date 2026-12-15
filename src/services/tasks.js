@@ -116,6 +116,7 @@ function attachMeta(tasks) {
     t.comment_count = 0;
     t.subtask_total = 0;
     t.subtask_done = 0;
+    t.attachment_count = 0;
     return [t.id, t];
   }));
   for (const r of db.prepare(`
@@ -131,6 +132,10 @@ function attachMeta(tasks) {
   for (const r of db.prepare(`
     SELECT task_id, COUNT(*) AS n FROM comments WHERE task_id IN (${marks}) GROUP BY task_id`).all(...ids)) {
     byTask.get(r.task_id).comment_count = r.n;
+  }
+  for (const r of db.prepare(`
+    SELECT task_id, COUNT(*) AS n FROM attachments WHERE task_id IN (${marks}) GROUP BY task_id`).all(...ids)) {
+    byTask.get(r.task_id).attachment_count = r.n;
   }
   for (const r of db.prepare(`
     SELECT parent_id, COUNT(*) AS total, SUM(status = 'done') AS done FROM tasks

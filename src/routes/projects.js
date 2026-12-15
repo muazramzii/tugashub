@@ -6,6 +6,7 @@ const { logActivity, quote } = require('../services/activity');
 const { projectTasks, workspaceLabels, parseFilters, filterQuery } = require('../services/tasks');
 const { boardChanged } = require('../realtime');
 const { uploadProblem } = require('../upload');
+const attachments = require('../services/attachments');
 const { exportProject, parseExport, importProject, ImportError } = require('../services/projectio');
 
 const router = express.Router();
@@ -210,7 +211,9 @@ router.post('/projects/:id/restore', requireRole('admin'), loadProject, (req, re
 });
 
 router.post('/projects/:id/delete', requireRole('admin'), loadProject, (req, res) => {
+  const files = attachments.namesForProject(req.project.id);
   q.deleteProject.run(req.project.id);
+  attachments.removeFiles(files);
   logActivity({ workspaceId: req.workspace.id, userId: req.user.id, action: 'project.deleted', summary: `deleted project ${quote(req.project.name)}` });
   setFlash(req, 'success', `Deleted "${req.project.name}" and its tasks.`);
   res.redirect('/dashboard');
