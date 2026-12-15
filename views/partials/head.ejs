@@ -9,6 +9,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#1f6f50">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TugasHub">
 </head>
 <body data-me="<%= user ? user.id : '' %>">
 <% if (user) {
@@ -22,13 +27,30 @@
       <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"></span><%= appName %></a>
       <label for="nav-toggle" class="icon-btn sidebar-close" aria-label="Close menu"><%- icon('x') %></label>
     </div>
-    <div class="ws-card">
-      <span class="ws-avatar" aria-hidden="true"><%= initials(workspace.name) %></span>
-      <span class="ws-meta">
-        <span class="ws-title"><%= workspace.name %></span>
-        <span class="ws-plan"><%= plan.name %> plan</span>
-      </span>
-    </div>
+    <details class="ws-switch">
+      <summary class="ws-card" aria-label="Switch workspace">
+        <span class="ws-avatar" aria-hidden="true"><%= initials(workspace.name) %></span>
+        <span class="ws-meta">
+          <span class="ws-title"><%= workspace.name %></span>
+          <span class="ws-plan"><%= plan.name %> plan</span>
+        </span>
+        <span class="ws-caret" aria-hidden="true"><%- icon('chevronDown', 16) %></span>
+      </summary>
+      <div class="ws-menu">
+        <% for (const w of myWorkspaces) { %>
+          <% if (w.id === workspace.id) { %>
+            <span class="ws-item is-current" aria-current="true"><span class="ws-avatar ws-avatar-sm" aria-hidden="true"><%= initials(w.name) %></span><span><%= w.name %></span></span>
+          <% } else { %>
+            <form method="post" action="/workspaces/switch">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="user_id" value="<%= w.user_id %>">
+              <button class="ws-item" type="submit"><span class="ws-avatar ws-avatar-sm" aria-hidden="true"><%= initials(w.name) %></span><span><%= w.name %></span></button>
+            </form>
+          <% } %>
+        <% } %>
+        <a class="ws-item ws-manage" href="/workspaces"><%- icon('plus', 15) %><span>Create or join workspace</span></a>
+      </div>
+    </details>
     <nav class="nav">
       <%- navItem('/dashboard', 'Dashboard', 'home', path === '/dashboard') %>
       <%- navItem('/tasks', 'All tasks', 'tasks', path === '/tasks') %>

@@ -5,6 +5,9 @@ const { requireAuth, requireRole, setFlash } = require('../middleware');
 const { logActivity, quote } = require('../services/activity');
 const { projectTasks, workspaceLabels, parseFilters, filterQuery } = require('../services/tasks');
 const { boardChanged } = require('../realtime');
+const { uploadProblem } = require('../upload');
+const attachments = require('../services/attachments');
+const { exportProject, parseExport, importProject, ImportError } = require('../services/projectio');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -16,7 +19,7 @@ const q = {
     SELECT p.*, COUNT(t.id) AS total,
            COALESCE(SUM(t.status = 'done'), 0) AS done,
            COALESCE(SUM(t.status != 'done' AND t.due_date < date('now', 'localtime')), 0) AS overdue
-    FROM projects p LEFT JOIN tasks t ON t.project_id = p.id
+    FROM projects p LEFT JOIN tasks t ON t.project_id = p.id AND t.parent_id IS NULL
     WHERE p.workspace_id = ? AND p.archived_at IS NULL
     GROUP BY p.id ORDER BY p.created_at DESC, p.id DESC`),
   archived: db.prepare('SELECT * FROM projects WHERE workspace_id = ? AND archived_at IS NOT NULL ORDER BY archived_at DESC'),
@@ -140,6 +143,42 @@ function matches(t, f, userId) {
   return true;
 }
 
+// ---- Export and import ----
+// Exporting your own data is open to every plan.
+router.get('/projects/:id/export.json', loadProject, (req, res) => {
+  const slug = req.project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
+  res.attachment(`tugashub-${slug}.json`);
+  res.type('application/json').send(JSON.stringify(exportProject(req.project), null, 2));
+});
+
+router.post('/projects/import', (req, res) => {
+  const fail = (message) => {
+    setFlash(req, 'error', message);
+    return res.redirect('/dashboard#import-project');
+  };
+  const problem = uploadProblem(req);
+  if (problem) return fail(problem);
+  if (!req.file) return fail('Choose a TugasHub export file (.json) to import.');
+  if (req.file.size > 1024 * 1024) return fail('Export files can be up to 1 MB.');
+  const limit = planFor(req.workspace).maxProjects;
+  if (q.activeCount.get(req.workspace.id).n >= limit) {
+    setFlash(req, 'error', `The Free plan allows ${limit} active projects. Archive one or upgrade to Pro.`);
+    return res.redirect('/billing');
+  }
+  let result;
+  try {
+    const parsed = parseExport(req.file.buffer.toString('utf8'), { colors: COLORS, labelColors: require('./workspace').LABEL_COLORS });
+    result = importProject(parsed, { workspaceId: req.workspace.id, userId: req.user.id });
+    logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: result.projectId, action: 'project.imported',
+      summary: `imported project ${quote(parsed.project.name)} with ${result.count} task${result.count === 1 ? '' : 's'}` });
+  } catch (err) {
+    if (err instanceof ImportError) return fail(err.message);
+    throw err;
+  }
+  setFlash(req, 'success', `Imported ${result.count} task${result.count === 1 ? '' : 's'}.`);
+  res.redirect(`/projects/${result.projectId}`);
+});
+
 router.post('/projects/:id/edit', loadProject, (req, res) => {
   const { values, error } = readProjectForm(req.body);
   if (error) {
@@ -172,7 +211,9 @@ router.post('/projects/:id/restore', requireRole('admin'), loadProject, (req, re
 });
 
 router.post('/projects/:id/delete', requireRole('admin'), loadProject, (req, res) => {
+  const files = attachments.namesForProject(req.project.id);
   q.deleteProject.run(req.project.id);
+  attachments.removeFiles(files);
   logActivity({ workspaceId: req.workspace.id, userId: req.user.id, action: 'project.deleted', summary: `deleted project ${quote(req.project.name)}` });
   setFlash(req, 'success', `Deleted "${req.project.name}" and its tasks.`);
   res.redirect('/dashboard');

@@ -2,8 +2,12 @@
 <main class="page">
   <nav class="crumbs" aria-label="Breadcrumb">
     <a href="/projects/<%= task.project_id %>"><span class="dot" style="background: <%= task.project_color %>" aria-hidden="true"></span><%= task.project_name %></a>
+    <% for (const a of ancestors) { %>
+      <span aria-hidden="true">/</span>
+      <a href="/tasks/<%= a.id %>"><%= a.title.length > 28 ? a.title.slice(0, 28) + '…' : a.title %></a>
+    <% } %>
     <span aria-hidden="true">/</span>
-    <span>Task #<%= task.id %></span>
+    <span><%= task.parent_id ? 'Subtask' : 'Task' %> #<%= task.id %></span>
     <% if (task.meeting_id) { %><span aria-hidden="true">·</span><a href="/meetings/<%= task.meeting_id %>"><%- icon('video', 15) %> From <%= task.meeting_title %></a><% } %>
   </nav>
 
@@ -44,6 +48,17 @@
           </label>
           <label>Due date <input name="due_date" type="date" value="<%= task.due_date || '' %>"></label>
         </div>
+        <% if (!task.parent_id) { %>
+        <label class="recurrence-field">Repeats
+          <select name="recurrence">
+            <option value="">Does not repeat</option>
+            <% for (const [key, label] of Object.entries(RECURRENCE_LABEL)) { %>
+              <option value="<%= key %>" <%= task.recurrence === key ? 'selected' : '' %>><%= label %></option>
+            <% } %>
+          </select>
+          <span class="hint">When you mark it Done, the next one is created automatically with the due date moved forward.</span>
+        </label>
+        <% } %>
         <% if (labels.length) { %>
         <fieldset class="label-picker">
           <legend>Labels</legend>
@@ -61,6 +76,40 @@
           <a class="btn btn-ghost" href="/projects/<%= task.project_id %>">Back to board</a>
         </div>
       </form>
+
+      <% const subDone = subtasks.filter((i) => i.status === 'done').length; %>
+      <% if (subtasks.length || canAddSubtask) { %>
+      <section class="card" id="subtasks">
+        <div class="section-head">
+          <h2>Subtasks</h2>
+          <% if (subtasks.length) { %><span class="muted small"><%= subDone %> of <%= subtasks.length %> done</span><% } %>
+        </div>
+        <% if (subtasks.length) { %>
+        <span class="progress" role="img" aria-label="<%= Math.round(subDone / subtasks.length * 100) %>% of subtasks done"><span style="width: <%= Math.round(subDone / subtasks.length * 100) %>%"></span></span>
+        <ul class="checklist-items subtask-items">
+          <% for (const st of subtasks) { %>
+          <li class="<%= st.status === 'done' ? 'is-done' : '' %>">
+            <form method="post" action="/tasks/<%= st.id %>/toggle">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="check-btn <%= st.status === 'done' ? 'checked' : '' %>" type="submit" role="checkbox" aria-checked="<%= st.status === 'done' ? 'true' : 'false' %>" aria-label="<%= st.title %>"><%- icon('check', 14) %></button>
+            </form>
+            <a class="checklist-text subtask-link" href="/tasks/<%= st.id %>"><%= st.title %></a>
+            <% if (st.subtask_total) { %><span class="meta-pill" title="Subtasks"><%- icon('tasks', 13) %><%= st.subtask_done %>/<%= st.subtask_total %></span><% } %>
+            <% if (st.due_date) { %><span class="due <%= st.is_overdue ? 'due-late' : '' %>"><%- icon('clock', 13) %><%= fmtDate(st.due_date, { day: 'numeric', month: 'short' }) %></span><% } %>
+            <% if (st.assignee_name) { %><span class="avatar avatar-sm" title="<%= st.assignee_name %>"><%= initials(st.assignee_name) %></span><% } %>
+          </li>
+          <% } %>
+        </ul>
+        <% } %>
+        <% if (canAddSubtask) { %>
+        <form method="post" action="/tasks/<%= task.id %>/subtasks" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input name="title" required maxlength="200" placeholder="Add a subtask" aria-label="New subtask">
+          <button class="btn btn-ghost" type="submit">Add</button>
+        </form>
+        <% } %>
+      </section>
+      <% } %>
 
       <% const doneCount = checklist.filter((i) => i.done).length; %>
       <section class="card" id="checklist">
@@ -91,6 +140,46 @@
           <input name="text" required maxlength="200" placeholder="Add a step" aria-label="New checklist item">
           <button class="btn btn-ghost" type="submit">Add</button>
         </form>
+      </section>
+
+      <section class="card" id="attachments">
+        <div class="section-head">
+          <h2>Attachments <% if (attachments.length) { %><span class="muted">(<%= attachments.length %>)</span><% } %></h2>
+          <span class="muted small"><%= attachmentLimits.usedMB.toFixed(1) %> of <%= attachmentLimits.quotaMB %> MB used</span>
+        </div>
+        <% if (attachments.length) { %>
+        <ul class="attachment-list">
+          <% for (const a of attachments) { %>
+          <li>
+            <% if (a.inline) { %>
+              <a class="attachment-thumb" href="/attachments/<%= a.id %>" target="_blank" rel="noopener"><img src="/attachments/<%= a.id %>" alt="" loading="lazy"></a>
+            <% } else { %>
+              <span class="attachment-icon" aria-hidden="true"><%- icon('paperclip', 18) %></span>
+            <% } %>
+            <span class="attachment-meta">
+              <a href="/attachments/<%= a.id %><%= a.inline ? '?download=1' : '' %>"><%= a.filename %></a>
+              <span class="muted small"><%= a.size < 1024 * 1024 ? Math.max(1, Math.round(a.size / 1024)) + ' KB' : (a.size / 1024 / 1024).toFixed(1) + ' MB' %> · <%= a.user_name || 'Former member' %> · <%= timeAgo(a.created_at) %></span>
+            </span>
+            <% if (a.user_id === user.id || atLeast(user, 'admin')) { %>
+            <form method="post" action="/attachments/<%= a.id %>/delete" data-confirm="Remove <%= a.filename %>?">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="icon-btn icon-btn-sm" type="submit" aria-label="Remove <%= a.filename %>"><%- icon('x', 14) %></button>
+            </form>
+            <% } %>
+          </li>
+          <% } %>
+        </ul>
+        <% } %>
+        <% if (attachments.length < attachmentLimits.perTask) { %>
+        <form method="post" action="/tasks/<%= task.id %>/attachments" enctype="multipart/form-data" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="file" name="file" required aria-label="File to attach">
+          <button class="btn btn-ghost" type="submit">Upload</button>
+        </form>
+        <p class="hint">Up to <%= attachmentLimits.maxFileMB %> MB per file, <%= attachmentLimits.perTask %> files per task.</p>
+        <% } else { %>
+        <p class="muted small">This task has the maximum of <%= attachmentLimits.perTask %> attachments.</p>
+        <% } %>
       </section>
 
       <section class="card" id="comments">
@@ -157,9 +246,9 @@
         </ul>
         <% } %>
       </section>
-      <form method="post" action="/tasks/<%= task.id %>/delete" data-confirm="Delete this task? This cannot be undone.">
+      <form method="post" action="/tasks/<%= task.id %>/delete" data-confirm="Delete this <%= task.parent_id ? 'subtask' : 'task' %><%= subtasks.length ? ' and its subtasks' : '' %>? This cannot be undone.">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <button class="btn btn-danger btn-sm btn-block" type="submit">Delete task</button>
+        <button class="btn btn-danger btn-sm btn-block" type="submit">Delete <%= task.parent_id ? 'subtask' : 'task' %></button>
       </form>
     </aside>
   </div>

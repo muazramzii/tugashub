@@ -311,7 +311,7 @@ test('migration upgrades a version 1 database without losing data', () => {
     }));`], { cwd: path.join(__dirname, '..'), env: { ...process.env, DB_PATH: file } }).toString();
 
   const result = JSON.parse(out);
-  assert.equal(result.version, 4);
+  assert.equal(result.version, 8);
   assert.deepEqual({ ...result.task }, { title: 'Old done task', assignee_id: 1, has_completed: 1 });
   assert.equal(result.role, 'admin');
 });

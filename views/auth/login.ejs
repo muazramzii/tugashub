@@ -14,6 +14,13 @@
       </label>
       <button class="btn btn-primary btn-block" type="submit">Log in</button>
     </form>
+    <% if (demo) { %>
+    <form method="post" action="/demo" class="demo-login">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <span class="muted small">Just looking around?</span>
+      <button class="btn btn-accent-outline btn-block" type="submit">Try the live demo</button>
+    </form>
+    <% } %>
   </div>
   <p class="auth-switch">New here? <a href="/signup">Create a workspace</a></p>
 </main>

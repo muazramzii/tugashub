@@ -1,10 +1,17 @@
+const fs = require('fs');
 const express = require('express');
 const { db, tx } = require('../db');
 const { requireAuth, setFlash } = require('../middleware');
-const { can } = require('../permissions');
+const { can, atLeast } = require('../permissions');
 const { logActivity, notify, findMentions, renderComment, quote } = require('../services/activity');
-const { STATUSES, PRIORITIES, DATE_RE, moveTask, workspaceLabels } = require('../services/tasks');
+const {
+  STATUSES, PRIORITIES, DATE_RE, RECURRENCES, RECURRENCE_LABEL, MAX_SUBTASK_DEPTH, MAX_SUBTASKS_PER_TASK,
+  moveTask, workspaceLabels, spawnRecurrence, depthOf, ancestorsOf, subtasksOf, withDescendants,
+} = require('../services/tasks');
+const { planFor } = require('../plans');
 const { boardChanged } = require('../realtime');
+const { uploadProblem, MAX_FILE_BYTES } = require('../upload');
+const attachments = require('../services/attachments');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -25,9 +32,13 @@ const q = {
   members: db.prepare('SELECT id, name FROM users WHERE workspace_id = ? ORDER BY name'),
   nextPosition: db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS pos FROM tasks WHERE project_id = ? AND status = ?'),
   insertTask: db.prepare(`
-    INSERT INTO tasks (project_id, title, description, status, priority, assignee_id, created_by, due_date, position, completed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'done' THEN datetime('now') END)`),
-  updateTask: db.prepare('UPDATE tasks SET title = ?, description = ?, priority = ?, assignee_id = ?, due_date = ? WHERE id = ?'),
+    INSERT INTO tasks (project_id, title, description, status, priority, assignee_id, created_by, due_date, position, completed_at, recurrence)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'done' THEN datetime('now') END, ?)`),
+  insertSubtask: db.prepare(`
+    INSERT INTO tasks (project_id, parent_id, title, status, priority, created_by, position)
+    VALUES (?, ?, ?, 'todo', 'medium', ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE parent_id = ?))`),
+  subtaskCount: db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE parent_id = ?'),
+  updateTask: db.prepare('UPDATE tasks SET title = ?, description = ?, priority = ?, assignee_id = ?, due_date = ?, recurrence = ? WHERE id = ?'),
   deleteTask: db.prepare('DELETE FROM tasks WHERE id = ?'),
   taskLabels: db.prepare('SELECT label_id FROM task_labels WHERE task_id = ?'),
   clearLabels: db.prepare('DELETE FROM task_labels WHERE task_id = ?'),
@@ -69,7 +80,8 @@ function readTaskForm(body, workspaceId) {
   if (assignee && !q.member.get(assignee, workspaceId)) assignee = null;
   const raw = [].concat(body.labels || []);
   const labels = raw.map(Number).filter((id) => q.label.get(id, workspaceId));
-  return { values: { title, description, priority, assignee, due: due || null, labels } };
+  const recurrence = RECURRENCES.includes(body.recurrence) ? body.recurrence : null;
+  return { values: { title, description, priority, assignee, due: due || null, labels, recurrence } };
 }
 
 function setLabels(taskId, labelIds) {
@@ -102,7 +114,7 @@ router.post('/projects/:id/tasks', (req, res) => {
   tx(() => {
     const pos = q.nextPosition.get(project.id, status).pos;
     const id = Number(q.insertTask.run(project.id, values.title, values.description, status, values.priority,
-      values.assignee, req.user.id, values.due, pos, status).lastInsertRowid);
+      values.assignee, req.user.id, values.due, pos, status, values.recurrence).lastInsertRowid);
     setLabels(id, values.labels);
     logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: project.id, taskId: id,
       action: 'task.created', summary: `created ${quote(values.title)} in ${project.name}` });
@@ -127,6 +139,13 @@ function renderTask(req, res, { error = null, task = req.task, status = 200 } = 
     labels: workspaceLabels(req.workspace.id),
     members,
     checklist: q.checklist.all(req.task.id),
+    attachments: attachments.forTask(req.task.id),
+    attachmentLimits: { maxFileMB: MAX_FILE_BYTES / 1024 / 1024, perTask: attachments.MAX_PER_TASK,
+      usedMB: attachments.storageUsed(req.workspace.id) / 1024 / 1024, quotaMB: planFor(req.workspace).maxStorageMB },
+    subtasks: subtasksOf(req.task.id),
+    ancestors: ancestorsOf(req.task.id),
+    canAddSubtask: depthOf(req.task.id) < MAX_SUBTASK_DEPTH,
+    RECURRENCE_LABEL,
     comments: q.comments.all(req.task.id).map((c) => ({ ...c, html: renderComment(c.body, members) })),
     activity: q.taskActivity.all(req.task.id),
     error,
@@ -141,9 +160,15 @@ router.post('/tasks/:id', loadTask, (req, res) => {
   const status = STATUSES.includes(req.body.status) ? req.body.status : t.status;
 
   tx(() => {
-    q.updateTask.run(values.title, values.description, values.priority, values.assignee, values.due, t.id);
+    // Only top-level tasks repeat; a subtask is a step of its parent.
+    const recurrence = t.parent_id ? null : values.recurrence;
+    q.updateTask.run(values.title, values.description, values.priority, values.assignee, values.due, recurrence, t.id);
     setLabels(t.id, values.labels);
     if (status !== t.status) moveTask(t, status);
+    if (status === 'done' && t.status !== 'done') {
+      completed(req, { ...t, title: values.title, description: values.description, priority: values.priority,
+        assignee_id: values.assignee, due_date: values.due, recurrence });
+    }
 
     // Log what changed, one entry per meaningful change.
     const changes = [];
@@ -151,6 +176,9 @@ router.post('/tasks/:id', loadTask, (req, res) => {
     if (values.priority !== t.priority) changes.push(`set priority to ${values.priority}`);
     if ((values.due || null) !== (t.due_date || null)) changes.push(values.due ? `set the due date to ${values.due}` : 'removed the due date');
     if (values.description !== t.description) changes.push('edited the description');
+    if ((recurrence || null) !== (t.recurrence || null)) {
+      changes.push(recurrence ? `set it to repeat ${RECURRENCE_LABEL[recurrence].toLowerCase()}` : 'stopped it repeating');
+    }
     if (changes.length) {
       logActivity({ ...ctx(req), action: 'task.updated', summary: `updated ${quote(values.title)}: ${changes.join(', ')}` });
     }
@@ -167,6 +195,16 @@ router.post('/tasks/:id', loadTask, (req, res) => {
   setFlash(req, 'success', 'Task saved.');
   res.redirect(`/tasks/${t.id}`);
 });
+
+/** A task just moved to Done: if it repeats, schedule the next one. Call inside a transaction. */
+function completed(req, task) {
+  const next = spawnRecurrence(task, { actorId: req.user.id });
+  if (!next) return;
+  logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: task.project_id, taskId: next.id,
+    action: 'task.recurred', summary: `scheduled the next ${quote(task.title)} for ${next.due}` });
+  notify({ userId: task.assignee_id, actorId: req.user.id, taskId: next.id, kind: 'assigned',
+    message: `${quote(task.title)} repeats: the next one is due ${next.due}` });
+}
 
 function logStatus(req, title, status) {
   logActivity({ ...ctx(req), action: status === 'done' ? 'task.completed' : 'task.moved',
@@ -187,20 +225,124 @@ router.post('/tasks/:id/move', loadTask, (req, res) => {
   tx(() => {
     moveTask(req.task, status, index);
     if (status !== req.task.status) logStatus(req, req.task.title, status);
+    if (status === 'done' && req.task.status !== 'done') completed(req, req.task);
   });
   boardChanged(req.task.project_id, req.user);
   res.json({ ok: true });
 });
 
 router.post('/tasks/:id/delete', loadTask, (req, res) => {
+  const files = attachments.namesForTasks(withDescendants(req.task.id));
   tx(() => {
     q.deleteTask.run(req.task.id);
     logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: req.task.project_id,
       action: 'task.deleted', summary: `deleted ${quote(req.task.title)}` });
   });
+  attachments.removeFiles(files);
   boardChanged(req.task.project_id, req.user);
   setFlash(req, 'success', 'Task deleted.');
-  res.redirect(`/projects/${req.task.project_id}`);
+  res.redirect(req.task.parent_id ? `/tasks/${req.task.parent_id}#subtasks` : `/projects/${req.task.project_id}`);
+});
+
+// ---- Attachments ----
+router.post('/tasks/:id/attachments', loadTask, (req, res) => {
+  const back = `/tasks/${req.task.id}#attachments`;
+  const fail = (message) => {
+    setFlash(req, 'error', message);
+    return res.redirect(back);
+  };
+  const problem = uploadProblem(req);
+  if (problem) return fail(problem);
+  if (!req.file) return fail('Choose a file to attach.');
+  if (!req.file.size) return fail('That file is empty.');
+  if (attachments.countForTask(req.task.id) >= attachments.MAX_PER_TASK) {
+    return fail(`A task can have up to ${attachments.MAX_PER_TASK} attachments.`);
+  }
+  const quota = planFor(req.workspace).maxStorageMB * 1024 * 1024;
+  if (attachments.storageUsed(req.workspace.id) + req.file.size > quota) {
+    return fail(`Your workspace is out of attachment storage (${planFor(req.workspace).maxStorageMB} MB on the ${planFor(req.workspace).name} plan).`);
+  }
+  tx(() => {
+    attachments.add({ taskId: req.task.id, userId: req.user.id, file: req.file });
+    logActivity({ ...ctx(req), action: 'attachment.added',
+      summary: `attached ${quote(attachments.cleanFilename(req.file.originalname))} to ${quote(req.task.title)}` });
+  });
+  boardChanged(req.task.project_id, req.user);
+  res.redirect(back);
+});
+
+router.get('/attachments/:attId', (req, res) => {
+  const a = attachments.find(Number(req.params.attId), req.workspace.id);
+  const full = a && attachments.fileFor(a.stored_name);
+  if (!full || !fs.existsSync(full)) {
+    return res.status(404).render('error', { title: 'Not found', message: 'That file does not exist in your workspace.' });
+  }
+  const inline = attachments.inlineType(a.filename);
+  // Uploaded files are untrusted: never let the browser guess a type or run anything from them.
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    'Cache-Control': 'private, max-age=0',
+  });
+  if (inline && req.query.download !== '1') {
+    res.type(inline);
+    res.set('Content-Disposition', 'inline');
+  } else {
+    // attachment() sets the type from the file name, so override it afterwards.
+    res.attachment(a.filename);
+    res.type('application/octet-stream');
+  }
+  res.sendFile(full, { dotfiles: 'allow' });
+});
+
+router.post('/attachments/:attId/delete', (req, res) => {
+  const a = attachments.find(Number(req.params.attId), req.workspace.id);
+  if (!a) return res.status(404).render('error', { title: 'Not found', message: 'That file does not exist in your workspace.' });
+  if (a.user_id !== req.user.id && !atLeast(req.user, 'admin')) {
+    setFlash(req, 'error', 'You can only remove files you attached. Admins can remove any file.');
+  } else {
+    tx(() => {
+      attachments.deleteRow(a);
+      logActivity({ workspaceId: req.workspace.id, userId: req.user.id, projectId: a.project_id, taskId: a.task_id,
+        action: 'attachment.removed', summary: `removed ${quote(a.filename)} from ${quote(a.task_title)}` });
+    });
+    attachments.removeFiles([a.stored_name]);
+    boardChanged(a.project_id, req.user);
+  }
+  res.redirect(`/tasks/${a.task_id}#attachments`);
+});
+
+// ---- Subtasks ----
+router.post('/tasks/:id/subtasks', loadTask, (req, res) => {
+  const title = (req.body.title || '').trim().slice(0, 200);
+  const back = `/tasks/${req.task.id}#subtasks`;
+  if (!title) return res.redirect(back);
+  if (depthOf(req.task.id) >= MAX_SUBTASK_DEPTH) {
+    setFlash(req, 'error', `Subtasks can go ${MAX_SUBTASK_DEPTH - 1} levels deep.`);
+    return res.redirect(back);
+  }
+  if (q.subtaskCount.get(req.task.id).n >= MAX_SUBTASKS_PER_TASK) {
+    setFlash(req, 'error', `A task can have up to ${MAX_SUBTASKS_PER_TASK} subtasks.`);
+    return res.redirect(back);
+  }
+  tx(() => {
+    const id = Number(q.insertSubtask.run(req.task.project_id, req.task.id, title, req.user.id, req.task.id).lastInsertRowid);
+    logActivity({ ...ctx(req), taskId: id, action: 'task.created', summary: `added the subtask ${quote(title)} to ${quote(req.task.title)}` });
+  });
+  boardChanged(req.task.project_id, req.user);
+  res.redirect(back);
+});
+
+/** Tick a subtask on or off from its parent's page. */
+router.post('/tasks/:id/toggle', loadTask, (req, res) => {
+  const t = req.task;
+  const status = t.status === 'done' ? 'todo' : 'done';
+  tx(() => {
+    moveTask(t, status);
+    logStatus(req, t.title, status);
+  });
+  boardChanged(t.project_id, req.user);
+  res.redirect(t.parent_id ? `/tasks/${t.parent_id}#subtasks` : `/tasks/${t.id}`);
 });
 
 // ---- Checklist ----

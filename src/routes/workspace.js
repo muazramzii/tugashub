@@ -32,7 +32,8 @@ const q = {
   renameWorkspace: db.prepare('UPDATE workspaces SET name = ? WHERE id = ?'),
   renameUser: db.prepare('UPDATE users SET name = ? WHERE id = ?'),
   userHash: db.prepare('SELECT password_hash FROM users WHERE id = ?'),
-  setPassword: db.prepare('UPDATE users SET password_hash = ? WHERE id = ?'),
+  // One password per person: every workspace membership shares the email's hash.
+  setPassword: db.prepare('UPDATE users SET password_hash = ? WHERE email = ?'),
   labels: db.prepare(`
     SELECT l.*, (SELECT COUNT(*) FROM task_labels tl WHERE tl.label_id = l.id) AS uses
     FROM labels l WHERE l.workspace_id = ? ORDER BY l.name COLLATE NOCASE`),
@@ -139,7 +140,12 @@ router.post('/billing/downgrade', requireRole('owner'), (req, res) => {
 
 // ---- Settings ----
 router.get('/settings', (req, res) => {
-  res.render('settings', { title: 'Settings', labels: q.labels.all(req.workspace.id), labelColors: LABEL_COLORS });
+  res.render('settings', {
+    title: 'Settings',
+    labels: q.labels.all(req.workspace.id),
+    labelColors: LABEL_COLORS,
+    pushAvailable: require('../push').enabled(),
+  });
 });
 
 router.post('/settings/profile', (req, res) => {
@@ -169,7 +175,7 @@ router.post('/settings/password', (req, res) => {
   } else if (String(next).length < 8) {
     setFlash(req, 'error', 'New password must be at least 8 characters.');
   } else {
-    q.setPassword.run(bcrypt.hashSync(String(next), 10), req.user.id);
+    q.setPassword.run(bcrypt.hashSync(String(next), 10), req.user.email);
     setFlash(req, 'success', 'Password changed.');
   }
   res.redirect('/settings');

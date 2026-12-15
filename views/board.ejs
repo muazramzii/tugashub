@@ -36,6 +36,7 @@
             <%- include('partials/swatches', { colors, selected: project.color, name: 'color' }) %>
             <button class="btn btn-primary btn-sm" type="submit">Save</button>
           </form>
+          <a class="btn btn-ghost btn-sm btn-block" href="/projects/<%= project.id %>/export.json" download><%- icon('download', 15) %> Export as JSON</a>
           <% if (can.manageProjects(user)) { %>
           <div class="menu-danger">
             <% if (!project.archived_at) { %>
@@ -145,6 +146,12 @@
       </label>
       <label>Due date <input name="due_date" type="date"></label>
     </div>
+    <label>Repeats
+      <select name="recurrence">
+        <option value="">Does not repeat</option>
+        <% for (const [key, label] of Object.entries(RECURRENCE_LABEL)) { %><option value="<%= key %>"><%= label %></option><% } %>
+      </select>
+    </label>
     <% if (labels.length) { %>
     <fieldset class="label-picker">
       <legend>Labels</legend>
