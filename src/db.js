@@ -273,6 +273,18 @@ const migrations = [
   );
   CREATE INDEX idx_push_user ON push_subscriptions(user_id);
   `,
+
+  // v9: "forgot password" links. Only a hash of each token is stored; times are epoch milliseconds.
+  `
+  CREATE TABLE password_resets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    email      TEXT NOT NULL COLLATE NOCASE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_password_resets_email ON password_resets(email);
+  `,
 ];
 
 function migrate() {

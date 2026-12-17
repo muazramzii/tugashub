@@ -47,13 +47,13 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 
 ### Engineering
 - **Multi-tenancy:** every query is scoped to the user's workspace.
-- **Security:** bcrypt passwords, CSRF tokens on every form and API call, a limit on failed logins (5 per account or 30 in total from one address in 15 minutes), signed HTTP-only cookies, HTML-escaped user content, CSV formula-injection protection.
+- **Security:** bcrypt passwords, CSRF tokens on every form and API call, a limit on failed logins (5 per account or 30 in total from one address in 15 minutes), a "forgot password" email link (shown only when email is set up) that works once for an hour (only a hash of it is stored; the same answer whether or not the email has an account), signed HTTP-only cookies, HTML-escaped user content, CSV formula-injection protection.
 - **Database migrations:** versioned with `PRAGMA user_version`, so existing databases upgrade automatically and safely.
 - **Real-time:** Socket.IO pushes chat messages, presence, notifications and board changes. Sockets only receive; every change still goes through a checked HTTP route.
 - **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses; CSS and JavaScript come from the network first, so a deploy shows up at once.
 - **Safe uploads:** files are stored under random names, served only through an authenticated, workspace-checked route as downloads (images inline) with `nosniff` and a sandbox CSP, and removed when their task or project is deleted.
 - **Hardened inputs:** project imports are validated and clamped field by field; push subscriptions are only accepted from the real push services, so a user cannot aim the server at internal URLs.
-- **Automated tests:** 86 tests, mostly end-to-end, that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
+- **Automated tests:** 94 tests, mostly end-to-end, that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
 ## Screenshots
@@ -368,8 +368,8 @@ TugasHub needs a host that keeps a **server running** (for live chat) and gives 
    | `JITSI_URL` | e.g. `https://meet.jit.si` (optional) | Jitsi server for video meetings. Defaults to the public meet.jit.si |
    | `DEMO_LOGIN` | `1` (optional) | Shows a "Try the live demo" button that signs visitors in as the demo owner. Needs `SEED_DEMO=1` or `npm run seed` first |
    | `DEMO_RESET_HOURS` | e.g. `24` (optional) | With `SEED_DEMO=1`, rebuilds the demo workspace at start-up and then every N hours, so visitors' edits do not pile up. Real workspaces are never touched |
-   | `APP_URL` | e.g. `https://tugashub.example.com` (optional) | Used for links in emails |
-   | `RESEND_API_KEY`, `MAIL_FROM` | optional | Turns on email notifications. `MAIL_FROM` must use a domain verified in Resend |
+   | `APP_URL` | e.g. `https://tugashub.example.com` (optional) | Used for links in emails. Required in production for "forgot password" links |
+   | `RESEND_API_KEY`, `MAIL_FROM` | optional | Turns on email: notifications and "forgot password". `MAIL_FROM` must use a domain verified in Resend |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | Turns on browser push. Create the keys with `npx web-push generate-vapid-keys` |
    | `UPLOAD_DIR` | optional | Where attachments are stored. Defaults to an `uploads` folder next to the database, so it lands on the volume |
 

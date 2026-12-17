@@ -23,6 +23,9 @@ function setTransport(fn) {
   transport = fn || resendTransport;
 }
 
+/** True when email can really go out. Features that depend on email stay hidden otherwise. */
+const configured = () => transport !== resendTransport || Boolean(process.env.RESEND_API_KEY);
+
 /** Mailboxes on reserved domains (like the demo accounts) can never receive mail. */
 const deliverable = (address) => typeof address === 'string' && address.includes('@') && !RESERVED_TLDS.test(address);
 
@@ -38,4 +41,4 @@ async function send(message) {
   }
 }
 
-module.exports = { send, setTransport, deliverable };
+module.exports = { send, setTransport, deliverable, configured };
