@@ -60,7 +60,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 
 ## Screenshots
 
-Taken from the demo workspace (`npm run seed`), signed in as the owner.
+Taken from the demo workspace (`npm run seed`), signed in as the owner. Light and dark mode both follow the system setting or a switch in the top bar.
 
 <table>
   <tr>
@@ -90,6 +90,14 @@ Taken from the demo workspace (`npm run seed`), signed in as the owner.
   <tr>
     <td><b>Team</b>: members, roles and the invite link<br><img src="docs/screenshots/13-team.png" alt="Team"></td>
     <td><b>Billing</b>: Free and Pro plans, usage and history<br><img src="docs/screenshots/14-billing.png" alt="Billing"></td>
+  </tr>
+  <tr>
+    <td><b>Dark mode</b>: the dashboard<br><img src="docs/screenshots/18-dark-mode.png" alt="Dashboard in dark mode"></td>
+    <td><b>Dark mode</b>: a board<br><img src="docs/screenshots/19-dark-board.png" alt="Board in dark mode"></td>
+  </tr>
+  <tr>
+    <td><b>Guided tour</b>: a walkthrough that starts for new accounts and demo visitors, and can be replayed from the sidebar<br><img src="docs/screenshots/20-tour.png" alt="Guided tour"></td>
+    <td></td>
   </tr>
 </table>
 
