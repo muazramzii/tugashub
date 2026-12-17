@@ -1,9 +1,9 @@
 // Guided tour: a short walk through every part of TugasHub. It only points and
 // explains; nothing is created or edited. The current step lives in this tab
-// (sessionStorage) so it survives moving between pages, and "already seen" lives
-// in this browser (localStorage) because the demo account is shared by everyone.
+// (sessionStorage) so it survives moving between pages. The server offers it each
+// time someone enters through the demo button or signs up, so nothing is remembered
+// between visits: the shared demo account must show it to every visitor, every time.
 (function () {
-  const DONE_KEY = 'tugashub-tour-done';
   const STATE_KEY = 'tugashub-tour';
   const phone = window.matchMedia('(max-width: 900px)');
   const navToggle = document.getElementById('nav-toggle');
@@ -154,7 +154,6 @@
       if (action === 'skip') end();
       if (action === 'back') go(state.i - 1, -1);
       if (action === 'next') {
-        if (STEPS[state.i].welcome) write('localStorage', DONE_KEY, '1');
         go(state.i + 1, 1);
       }
     });
@@ -262,7 +261,6 @@
 
   /** Skip, Escape or Finish. */
   function end() {
-    write('localStorage', DONE_KEY, '1');
     state = null;
     save();
     close();
@@ -284,8 +282,8 @@
     try { state = JSON.parse(read('sessionStorage', STATE_KEY)); } catch { state = null; }
     if (!state || !STEPS[state.i]) {
       state = null;
-      // Offered by the server after the demo button or signing up, once per browser.
-      if (document.body.dataset.tour === 'offer' && !read('localStorage', DONE_KEY)) start(0);
+      // Offered by the server after the demo button or signing up, on that one page load.
+      if (document.body.dataset.tour === 'offer') start(0);
       return;
     }
     if (onPage(STEPS[state.i])) return go(state.i, state.dir);

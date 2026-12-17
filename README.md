@@ -21,7 +21,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Calendar | Month view of due dates, coloured by project, with an "only mine" toggle. |
 | Calendar link | A private `.ics` link under Settings that puts your open tasks with due dates in Google, Apple or Outlook Calendar. Make a new link or turn it off at any time. |
 | Archiving | Archive finished projects to hide them without deleting anything. |
-| Guided tour | After the demo button or signing up, a step-by-step walk through every part of the app, with Next, Back and Skip. Replay it from **Take a tour** in the menu. |
+| Guided tour | Every time you enter through the demo button, and when you sign up, a step-by-step walk through every part of the app, with Next, Back and Skip. Replay it from **Take a tour** in the menu. |
 | Export and import | Download a project as JSON and import it into any workspace. Assignees are matched by email, labels by name. |
 
 ### Collaboration
