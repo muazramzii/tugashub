@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db, tx } = require('../db');
 const { PLANS } = require('../plans');
@@ -7,6 +8,7 @@ const { requireAuth, requireRole, setFlash } = require('../middleware');
 const { logActivity, mentionHandle } = require('../services/activity');
 const { newInviteCode } = require('./auth');
 const { kickUser } = require('../realtime');
+const account = require('../services/account');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -34,6 +36,8 @@ const q = {
   userHash: db.prepare('SELECT password_hash FROM users WHERE id = ?'),
   // One password per person: every workspace membership shares the email's hash.
   setPassword: db.prepare('UPDATE users SET password_hash = ? WHERE email = ?'),
+  calendarToken: db.prepare('SELECT calendar_token FROM users WHERE id = ?'),
+  setCalendarToken: db.prepare('UPDATE users SET calendar_token = ? WHERE id = ?'),
   labels: db.prepare(`
     SELECT l.*, (SELECT COUNT(*) FROM task_labels tl WHERE tl.label_id = l.id) AS uses
     FROM labels l WHERE l.workspace_id = ? ORDER BY l.name COLLATE NOCASE`),
@@ -70,6 +74,30 @@ router.post('/team/:userId/role', requireRole('owner'), (req, res) => {
     logActivity({ workspaceId: req.workspace.id, userId: req.user.id, action: 'member.role',
       summary: `made ${member.name} ${role === 'admin' ? 'an admin' : 'a member'}` });
     setFlash(req, 'success', `${member.name} is now ${role === 'admin' ? 'an admin' : 'a member'}.`);
+  }
+  res.redirect('/team');
+});
+
+/** The shared demo accounts must stay as they are for the next visitor. */
+function demoBlocked(req, res, back = '/settings') {
+  if (!account.isDemo(req.user.email)) return false;
+  setFlash(req, 'error', 'The demo account is shared, so this is turned off for it.');
+  res.redirect(back);
+  return true;
+}
+
+router.post('/team/:userId/owner', requireRole('owner'), (req, res) => {
+  if (demoBlocked(req, res, '/team')) return;
+  const member = q.member.get(Number(req.params.userId), req.workspace.id);
+  if (!member || member.id === req.user.id) {
+    setFlash(req, 'error', 'Pick another member to hand ownership to.');
+  } else {
+    tx(() => {
+      q.setRole.run('owner', member.id);
+      q.setRole.run('admin', req.user.id);
+      logActivity({ workspaceId: req.workspace.id, userId: req.user.id, action: 'member.owner', summary: `handed ownership to ${member.name}` });
+    });
+    setFlash(req, 'success', `${member.name} is now the owner. You are an admin.`);
   }
   res.redirect('/team');
 });
@@ -139,12 +167,27 @@ router.post('/billing/downgrade', requireRole('owner'), (req, res) => {
 });
 
 // ---- Settings ----
+/** What the leave, delete and calendar cards need to know. */
+function accountInfo(req) {
+  const mine = account.memberships(req.user.email);
+  const here = mine.find((m) => m.id === req.user.id);
+  const token = q.calendarToken.get(req.user.id).calendar_token;
+  const base = (process.env.APP_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+  return {
+    workspaceCount: mine.length,
+    otherMembers: here.members - 1,
+    isDemo: account.isDemo(req.user.email),
+    calendarUrl: token ? `${base}/calendar/feed/${token}.ics` : null,
+  };
+}
+
 router.get('/settings', (req, res) => {
   res.render('settings', {
     title: 'Settings',
     labels: q.labels.all(req.workspace.id),
     labelColors: LABEL_COLORS,
     pushAvailable: require('../push').enabled(),
+    ...accountInfo(req),
   });
 });
 
@@ -176,9 +219,90 @@ router.post('/settings/password', (req, res) => {
     setFlash(req, 'error', 'New password must be at least 8 characters.');
   } else {
     q.setPassword.run(bcrypt.hashSync(String(next), 10), req.user.email);
-    setFlash(req, 'success', 'Password changed.');
+    req.session.sv = account.bumpSessions(req.user.email); // this device stays in; the others must log in again
+    setFlash(req, 'success', 'Password changed. Other devices were logged out.');
   }
   res.redirect('/settings');
+});
+
+router.post('/settings/sessions/revoke', (req, res) => {
+  if (account.isDemo(req.user.email)) {
+    setFlash(req, 'error', 'The demo account is shared, so this is turned off for it.');
+  } else {
+    req.session.sv = account.bumpSessions(req.user.email);
+    setFlash(req, 'success', 'Logged out of every other device.');
+  }
+  res.redirect('/settings');
+});
+
+// ---- Leaving, deleting ----
+const passwordOk = (req) => bcrypt.compareSync(String(req.body.password || ''), q.userHash.get(req.user.id).password_hash);
+
+router.post('/settings/leave', (req, res) => {
+  if (demoBlocked(req, res)) return;
+  const mine = account.memberships(req.user.email);
+  const here = mine.find((m) => m.id === req.user.id);
+  if (mine.length < 2) {
+    setFlash(req, 'error', 'This is your only workspace. To leave it, delete your account below.');
+  } else if (here.role === 'owner') {
+    setFlash(req, 'error', here.members > 1
+      ? 'You are the owner. Hand ownership to someone else on the Team page first, then you can leave.'
+      : 'You are the only member. Delete the workspace below instead.');
+  } else {
+    account.leaveWorkspace(req.user);
+    setFlash(req, 'success', `You left ${req.workspace.name}.`);
+    return res.redirect('/dashboard'); // the session moves to another workspace of theirs
+  }
+  res.redirect('/settings');
+});
+
+router.post('/settings/workspace/delete', requireRole('owner'), (req, res) => {
+  if (demoBlocked(req, res)) return;
+  const mine = account.memberships(req.user.email);
+  const here = mine.find((m) => m.id === req.user.id);
+  if (mine.length < 2) {
+    setFlash(req, 'error', 'This is your only workspace. Delete your account instead.');
+  } else if (here.members > 1) {
+    setFlash(req, 'error', 'Other people are in this workspace. Remove them first, or hand over ownership and leave.');
+  } else if (!passwordOk(req)) {
+    setFlash(req, 'error', 'Your password is incorrect.');
+  } else {
+    account.deleteWorkspace(req.workspace.id);
+    setFlash(req, 'success', `Deleted ${req.workspace.name} and everything in it.`);
+    return res.redirect('/dashboard');
+  }
+  res.redirect('/settings');
+});
+
+router.post('/settings/account/delete', (req, res) => {
+  if (demoBlocked(req, res)) return;
+  if (!passwordOk(req)) {
+    setFlash(req, 'error', 'Your password is incorrect.');
+    return res.redirect('/settings');
+  }
+  const result = account.deleteAccount(req.user.email);
+  if (!result.deleted) {
+    setFlash(req, 'error', `You own ${result.blocked.join(', ')} with other people in it. Hand over ownership or remove them first.`);
+    return res.redirect('/settings');
+  }
+  req.session = {};
+  setFlash(req, 'success', 'Your account was deleted.');
+  res.redirect('/');
+});
+
+// ---- Calendar link ----
+router.post('/settings/calendar', (req, res) => {
+  if (demoBlocked(req, res)) return;
+  q.setCalendarToken.run(crypto.randomBytes(24).toString('base64url'), req.user.id);
+  setFlash(req, 'success', 'Calendar link ready. If you had an older one, it no longer works.');
+  res.redirect('/settings#calendar');
+});
+
+router.post('/settings/calendar/delete', (req, res) => {
+  if (demoBlocked(req, res)) return;
+  q.setCalendarToken.run(null, req.user.id);
+  setFlash(req, 'success', 'Calendar link turned off.');
+  res.redirect('/settings#calendar');
 });
 
 router.post('/settings/labels', requireRole('admin'), (req, res) => {

@@ -285,6 +285,13 @@ const migrations = [
   );
   CREATE INDEX idx_password_resets_email ON password_resets(email);
   `,
+
+  // v10: signing out other devices (a session older than the version is refused) and the .ics calendar link.
+  `
+  ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN calendar_token TEXT;
+  CREATE UNIQUE INDEX idx_users_calendar_token ON users(calendar_token) WHERE calendar_token IS NOT NULL;
+  `,
 ];
 
 function migrate() {

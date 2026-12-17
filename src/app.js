@@ -112,6 +112,7 @@ app.get('/', (req, res) => {
 });
 
 app.use(require('./routes/auth').router);
+app.use(require('./routes/calendar-feed').router); // no login: calendar apps fetch it with a secret token
 app.use(require('./routes/workspaces').router); // before the routers that require login for every path
 app.use(require('./routes/feed').router);
 app.use(require('./routes/push').router);

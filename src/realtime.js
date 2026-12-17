@@ -15,6 +15,7 @@ const online = new Map(); // workspaceId -> Map(userId -> open socket count)
 
 const q = {
   user: db.prepare('SELECT id, name, role, workspace_id FROM users WHERE id = ?'),
+  version: db.prepare('SELECT COALESCE(MAX(x.session_version), 0) AS v FROM users x WHERE x.email = (SELECT email FROM users WHERE id = ?)'),
   project: db.prepare('SELECT id FROM projects WHERE id = ? AND workspace_id = ?'),
 };
 
@@ -40,7 +41,8 @@ function attachRealtime(httpServer, sessionMiddleware) {
   io.use((socket, next) => {
     const userId = socket.request.session && socket.request.session.userId;
     const user = userId && q.user.get(userId);
-    if (!user) return next(new Error('unauthorized'));
+    // A session older than the person's current version was signed out from another device.
+    if (!user || (socket.request.session.sv || 0) !== q.version.get(userId).v) return next(new Error('unauthorized'));
     socket.data.user = user;
     next();
   });

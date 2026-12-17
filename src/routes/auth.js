@@ -8,6 +8,7 @@ const { logActivity } = require('../services/activity');
 const loginLimit = require('../services/login-limit');
 const passwordReset = require('../services/password-reset');
 const mailer = require('../mailer');
+const account = require('../services/account');
 
 const router = express.Router();
 const DEFAULT_LABELS = [['Bug', '#e34948'], ['Design', '#e87ba4'], ['Docs', '#2a78d6'], ['Research', '#6250d6']];
@@ -32,6 +33,7 @@ function newInviteCode() {
 function startSession(req, user) {
   req.session.userId = user.id;
   req.session.email = user.email.toLowerCase();
+  req.session.sv = account.sessionVersion(user.email);
   req.session.csrf = crypto.randomBytes(24).toString('hex');
   touchLogin.run(user.id);
 }
@@ -218,6 +220,7 @@ router.post('/reset/:token', (req, res) => {
   if (!email) return resetPage(res, 400, token, 'This link has expired or was already used. Ask for a new one.');
   // They proved they own the address, so earlier failed guesses should not keep them out.
   loginLimit.recordSuccess(loginLimit.clientIp(req), email);
+  account.bumpSessions(email); // if someone else had got in, they are out now
   setImmediate(() => mailer.send({
     to: email,
     subject: 'Your TugasHub password was changed',
