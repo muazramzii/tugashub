@@ -1,4 +1,4 @@
-// The guided tour is offered once, after the demo button or signing up.
+// The guided tour is offered every time someone uses the demo button, and after signing up.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot } = require('./helpers/boot');
