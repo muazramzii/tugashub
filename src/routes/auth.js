@@ -5,6 +5,7 @@ const { db, tx } = require('../db');
 const { planFor } = require('../plans');
 const { setFlash } = require('../middleware');
 const { logActivity } = require('../services/activity');
+const loginLimit = require('../services/login-limit');
 
 const router = express.Router();
 const DEFAULT_LABELS = [['Bug', '#e34948'], ['Design', '#e87ba4'], ['Docs', '#2a78d6'], ['Research', '#6250d6']];
@@ -97,10 +98,22 @@ router.get('/login', (req, res) => {
 router.post('/login', (req, res) => {
   const email = (req.body.email || '').trim().toLowerCase();
   const password = req.body.password || '';
+  const ip = loginLimit.clientIp(req);
+  const fail = (status, error) => res.status(status).render('auth/login', { title: 'Log in', values: { email }, error, demo: Boolean(demoUser()) });
+
+  // Checked before the password, so a blocked guesser learns nothing from a lucky hit.
+  const wait = loginLimit.retryAfter(ip, email);
+  if (wait) {
+    const minutes = Math.ceil(wait / 60);
+    res.set('Retry-After', String(wait));
+    return fail(429, `Too many failed attempts. Try again in ${minutes} minute${minutes > 1 ? 's' : ''}.`);
+  }
   const user = usersByEmail.all(email).find((u) => bcrypt.compareSync(password, u.password_hash));
   if (!user) {
-    return res.status(401).render('auth/login', { title: 'Log in', values: { email }, error: 'Email or password is incorrect.', demo: Boolean(demoUser()) });
+    loginLimit.recordFailure(ip, email);
+    return fail(401, 'Email or password is incorrect.');
   }
+  loginLimit.recordSuccess(ip, email);
   startSession(req, user);
   res.redirect('/dashboard');
 });
