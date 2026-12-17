@@ -50,10 +50,10 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 - **Security:** bcrypt passwords, CSRF tokens on every form and API call, signed HTTP-only cookies, HTML-escaped user content, CSV formula-injection protection.
 - **Database migrations:** versioned with `PRAGMA user_version`, so existing databases upgrade automatically and safely.
 - **Real-time:** Socket.IO pushes chat messages, presence, notifications and board changes. Sockets only receive; every change still goes through a checked HTTP route.
-- **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses.
+- **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses; CSS and JavaScript come from the network first, so a deploy shows up at once.
 - **Safe uploads:** files are stored under random names, served only through an authenticated, workspace-checked route as downloads (images inline) with `nosniff` and a sandbox CSP, and removed when their task or project is deleted.
 - **Hardened inputs:** project imports are validated and clamped field by field; push subscriptions are only accepted from the real push services, so a user cannot aim the server at internal URLs.
-- **Automated tests:** 79 end-to-end tests that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
+- **Automated tests:** 82 tests, mostly end-to-end, that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
 ## Screenshots

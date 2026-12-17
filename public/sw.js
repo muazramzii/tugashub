@@ -1,10 +1,11 @@
 // TugasHub service worker: makes the app installable, keeps its static files
 // available offline, and shows push notifications. It never caches pages or API
 // responses, because those are private to the signed-in user.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = `tugashub-static-${VERSION}`;
 const PRECACHE = ['/offline.html', '/css/style.css', '/js/app.js', '/js/pwa.js', '/js/theme.js', '/js/tour.js', '/favicon.svg', '/icons/icon-192.png'];
 const STATIC_PATH = /^\/(css|js|icons)\/|^\/favicon\.svg$/;
+const FRESH_PATH = /^\/(css|js)\//;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -30,7 +31,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static files: serve the cached copy right away and refresh it in the background.
+  // CSS and JS: network first. Pages are always fresh, so an old stylesheet or script
+  // would not match them after a deploy; the cached copy is only for offline.
+  // Icons: serve the cached copy right away and refresh it in the background.
   if (STATIC_PATH.test(url.pathname)) {
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {
@@ -39,6 +42,7 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) cache.put(req, res.clone());
           return res;
         }).catch(() => cached);
+        if (FRESH_PATH.test(url.pathname)) return refresh;
         return cached || refresh;
       }),
     );
