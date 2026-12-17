@@ -19,6 +19,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Board filters | Filter a board by text, assignee, label, priority or due date. |
 | Search | One page to search every task, with filters, sorting and pagination. |
 | Calendar | Month view of due dates, coloured by project, with an "only mine" toggle. |
+| Calendar link | A private `.ics` link under Settings that puts your open tasks with due dates in Google, Apple or Outlook Calendar. Make a new link or turn it off at any time. |
 | Archiving | Archive finished projects to hide them without deleting anything. |
 | Guided tour | After the demo button or signing up, a step-by-step walk through every part of the app, with Next, Back and Skip. Replay it from **Take a tour** in the menu. |
 | Export and import | Download a project as JSON and import it into any workspace. Assignees are matched by email, labels by name. |
@@ -42,7 +43,8 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Reports (Pro) | Completion rate, week-on-week change, average days to finish, tasks completed per week, workload per member, open work by priority, project health. Every chart has a table view. |
 | CSV export (Pro) | Download any filtered task list. Cells are escaped so spreadsheets cannot run them as formulas. |
 | Roles | Owner, Admin and Member, enforced on the server. See the table on the Team page. |
-| Several workspaces | One account can belong to up to five workspaces and switch between them from the sidebar. Create one, or join another with an invite link. |
+| Several workspaces | One account can belong to up to five workspaces and switch between them from the sidebar. Create one, or join another with an invite link. Leave a workspace, hand ownership to someone else, or delete a workspace you are alone in. |
+| Your account | Change your password (every other device is logged out), log out other devices, or delete your account with your password. Never available on the shared demo account. |
 | Billing | Free and Pro plans, usage bars, upgrade / downgrade, billing history. |
 
 ### Engineering
@@ -53,7 +55,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 - **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses; CSS and JavaScript come from the network first, so a deploy shows up at once.
 - **Safe uploads:** files are stored under random names, served only through an authenticated, workspace-checked route as downloads (images inline) with `nosniff` and a sandbox CSP, and removed when their task or project is deleted.
 - **Hardened inputs:** project imports are validated and clamped field by field; push subscriptions are only accepted from the real push services, so a user cannot aim the server at internal URLs.
-- **Automated tests:** 94 tests, mostly end-to-end, that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
+- **Automated tests:** 116 tests, mostly end-to-end, that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
 ## Screenshots
@@ -421,8 +423,13 @@ src/
     activity.js          Activity log, notifications (bell, email, push), @mention parsing and rendering
     attachments.js       Storing, serving and removing uploaded files
     projectio.js         Project export and import (JSON)
+    account.js           Log out other devices, leave or delete a workspace, delete an account
+    login-limit.js       Limit on failed logins and reset requests
+    password-reset.js    Single-use "forgot password" links
+    ics.js               Writes the calendar link's .ics file
   routes/
-    auth.js              Sign up (incl. invite links), log in, log out
+    auth.js              Sign up (incl. invite links), log in, log out, forgot password
+    calendar-feed.js     The private .ics calendar link (no login, secret token)
     projects.js          Dashboard, projects, boards, archiving
     tasks.js             Task page, edits, drag-and-drop API, checklist, comments
     views.js             Search, CSV export, calendar, reports
@@ -445,7 +452,8 @@ data/                    SQLite database and session secret (created at runtime,
 ```
 workspaces      (id, name, plan, invite_code, created_at)
 users           (id, workspace_id, name, email, password_hash, role, created_at,
-                 last_login_at, email_notify)        -- one row per workspace membership;
+                 last_login_at, email_notify, session_version, calendar_token)
+                                                     -- one row per workspace membership;
                                                      -- rows sharing an email are one person
 projects        (id, workspace_id, name, description, color, archived_at, created_at)
 tasks           (id, project_id, title, description, status, priority, assignee_id,
@@ -465,6 +473,7 @@ meetings        (id, workspace_id, project_id, title, room, started_by, notes,
                  notes_updated_by, notes_updated_at, created_at, ended_at)
 attachments     (id, task_id, user_id, filename, stored_name, size, created_at)
 push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at)
+password_resets (id, email, token_hash, created_at, expires_at)   -- only a hash of the link token
 ```
 
 Deleting a workspace, project or task cascades to its children. Removing a member leaves their tasks unassigned and keeps their comments and history.

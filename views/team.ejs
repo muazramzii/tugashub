@@ -50,6 +50,12 @@
         <% } else { %>
         <span class="role role-<%= m.role %>"><%= ROLE_LABELS[m.role] %></span>
         <% } %>
+        <% if (can.changeRoles(user) && m.role !== 'owner') { %>
+        <form method="post" action="/team/<%= m.id %>/owner" data-confirm="Make <%= m.name %> the owner of <%= workspace.name %>? You will become an admin.">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn btn-ghost btn-sm" type="submit">Make owner</button>
+        </form>
+        <% } %>
         <% if (can.removeMember(user, m)) { %>
         <form method="post" action="/team/<%= m.id %>/remove" data-confirm="Remove <%= m.name %> from the workspace? Their tasks will become unassigned.">
           <input type="hidden" name="_csrf" value="<%= csrf %>">

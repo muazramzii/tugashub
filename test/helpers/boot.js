@@ -5,6 +5,11 @@ const path = require('path');
 const http = require('http');
 
 function boot(extraEnv = {}) {
+  // The database path is read once, when src/db.js is first loaded. If a test file required
+  // the app before calling boot(), it would run against the real data/app.db.
+  if (Object.keys(require.cache).some((file) => /[\\/]src[\\/]db\.js$/.test(file))) {
+    throw new Error('boot() must be called before anything from src/ is required');
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tugashub-test-'));
   process.env.DB_PATH = path.join(tmp, 'test.db');
   process.env.SESSION_SECRET = 'test-secret';

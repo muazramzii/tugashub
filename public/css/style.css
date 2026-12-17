@@ -957,3 +957,13 @@ html[data-theme-pref="system"] .theme-toggle .ic-system { display: inline-flex; 
 .tour-actions .link-btn { margin-right: auto; padding: 8px 0; }
 .tour [hidden] { display: none; }
 @media (pointer: coarse) { .tour-actions .btn { min-height: 40px; } }
+
+/* Settings: other devices, calendar link, leave or delete */
+.card-note { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.card-note p { margin: 0 0 10px; }
+.link-row { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; }
+.link-row form { margin: 0; }
+.danger-zone h3 { margin: 24px 0 4px; }
+.danger-zone h2 + h3 { margin-top: 12px; }
+.danger-zone p { margin: 0 0 10px; }
+.danger-zone form.stack { margin-top: 10px; }

@@ -83,6 +83,80 @@
       </label>
       <button class="btn btn-primary btn-sm" type="submit">Change password</button>
     </form>
+    <form method="post" action="/settings/sessions/revoke" class="card-note" data-confirm="Log out of every other device? This one stays logged in.">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <p class="muted small">Changing your password logs out your other devices. To do that without a new password:</p>
+      <button class="btn btn-ghost btn-sm" type="submit">Log out other devices</button>
+    </form>
+  </section>
+
+  <section class="card" id="calendar">
+    <h2>Calendar link</h2>
+    <p class="muted small">Add your due dates to Google, Apple or Outlook Calendar. It lists the open tasks assigned to you in <%= workspace.name %>. Your calendar app refreshes it every few hours.</p>
+    <% if (calendarUrl) { %>
+    <div class="copy-row">
+      <input id="calendar-url" readonly value="<%= calendarUrl %>" aria-label="Calendar link">
+      <button class="btn btn-primary" type="button" data-copy="#calendar-url">Copy link</button>
+    </div>
+    <p class="muted small">In Google Calendar: Other calendars, From URL, paste the link. Anyone with the link can see your task titles, so keep it private.</p>
+    <div class="link-row">
+      <form method="post" action="/settings/calendar" data-confirm="Make a new link? The old one will stop working.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="link-btn" type="submit">Make a new link</button>
+      </form>
+      <form method="post" action="/settings/calendar/delete" data-confirm="Turn the link off? Calendars that use it will stop updating.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="link-btn" type="submit">Turn off</button>
+      </form>
+    </div>
+    <% } else { %>
+    <form method="post" action="/settings/calendar">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn btn-primary btn-sm" type="submit">Create calendar link</button>
+    </form>
+    <% } %>
+  </section>
+
+  <section class="card danger-zone" id="danger">
+    <h2>Leave or delete</h2>
+    <% if (isDemo) { %>
+      <p class="muted small">The demo account is shared with every visitor, so leaving and deleting are turned off for it.</p>
+    <% } else { %>
+      <% if (workspaceCount > 1) { %>
+      <h3>Leave <%= workspace.name %></h3>
+      <% if (user.role === 'owner') { %>
+        <% if (otherMembers > 0) { %>
+        <p class="muted small">You are the owner. Hand ownership to someone else on the <a href="/team">Team page</a> first, then you can leave. Your tasks stay in the workspace and become unassigned.</p>
+        <% } else { %>
+        <p class="muted small">You are the only member, so there is nothing to leave. Delete the workspace instead.</p>
+        <% } %>
+      <% } else { %>
+      <p class="muted small">You lose access to its projects and chat. Your tasks stay and become unassigned. You can rejoin later with an invite link.</p>
+      <form method="post" action="/settings/leave" data-confirm="Leave <%= workspace.name %>?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-danger btn-sm" type="submit">Leave workspace</button>
+      </form>
+      <% } %>
+      <% } %>
+
+      <% if (workspaceCount > 1 && user.role === 'owner' && otherMembers === 0) { %>
+      <h3>Delete <%= workspace.name %></h3>
+      <p class="muted small">Deletes its projects, tasks, files and chat for good. This cannot be undone.</p>
+      <form method="post" action="/settings/workspace/delete" class="stack" data-confirm="Delete <%= workspace.name %> and everything in it? This cannot be undone.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Your password <input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="btn btn-danger btn-sm" type="submit">Delete workspace</button>
+      </form>
+      <% } %>
+
+      <h3>Delete my account</h3>
+      <p class="muted small">Removes you from every workspace. <% if (workspaceCount === 1 && user.role === 'owner' && otherMembers === 0) { %>Because you are alone in <%= workspace.name %>, it is deleted too. <% } %>Workspaces you own with other people in them must be handed over first. This cannot be undone.</p>
+      <form method="post" action="/settings/account/delete" class="stack" data-confirm="Delete your account for good? This cannot be undone.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Your password <input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="btn btn-danger btn-sm" type="submit">Delete my account</button>
+      </form>
+    <% } %>
   </section>
 </main>
 <%- include('partials/foot') %>

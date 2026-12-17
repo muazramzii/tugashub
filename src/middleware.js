@@ -6,6 +6,7 @@ const { unreadTotal } = require('./services/chat');
 
 const findUser = db.prepare(`
   SELECT u.id, u.name, u.email, u.role, u.workspace_id, u.email_notify,
+         (SELECT COALESCE(MAX(x.session_version), 0) FROM users x WHERE x.email = u.email) AS session_version,
          w.name AS workspace_name, w.plan, w.invite_code
   FROM users u JOIN workspaces w ON w.id = u.workspace_id
   WHERE u.id = ?
@@ -39,7 +40,11 @@ function loadUser(req, res, next) {
         row = findUser.get(next.id);
       }
     }
-    if (row) {
+    // Signed out from another device: the session is older than the person's current version.
+    if (row && (req.session.sv || 0) !== row.session_version) {
+      req.session = {}; // empty, not null: the CSRF check after this reads the session
+      row = null;
+    } else if (row) {
       req.session.email = row.email;
       req.user = row;
       req.workspace = { id: row.workspace_id, name: row.workspace_name, plan: row.plan, invite_code: row.invite_code };
@@ -54,7 +59,7 @@ function loadUser(req, res, next) {
       res.locals.navProjects = sidebarProjects.all(row.workspace_id);
       res.locals.liveMeetings = liveMeetings.all(row.workspace_id);
     } else {
-      req.session = null; // user was deleted
+      req.session = {}; // user was deleted
     }
   }
   next();
