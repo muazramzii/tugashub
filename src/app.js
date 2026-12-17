@@ -11,6 +11,7 @@ const { multipart } = require('./upload');
 const { PLANS, formatLimit } = require('./plans');
 const { ROLE_LABELS } = require('./permissions');
 const { icon } = require('./icons');
+const mailer = require('./mailer');
 const { RECURRENCE_LABEL } = require('./services/tasks');
 
 // Keep the session secret stable across restarts so people stay logged in.
@@ -40,6 +41,7 @@ if (production) app.set('trust proxy', 1);
 Object.assign(app.locals, {
   appName: 'TugasHub',
   icon,
+  emailEnabled: () => mailer.configured(),
   // Defaults so error pages render even if a request fails before loadUser runs.
   user: null,
   flash: null,
