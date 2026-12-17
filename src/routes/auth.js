@@ -84,6 +84,7 @@ router.post('/signup', (req, res) => {
   });
 
   startSession(req, { id: userId, email });
+  req.session.offerTour = true;
   setFlash(req, 'success', invite ? `Welcome to ${invite.name}!` : 'Your workspace is ready. Create your first project.');
   res.redirect('/dashboard');
 });
@@ -116,6 +117,7 @@ router.post('/demo', (req, res) => {
   const user = demoUser();
   if (!user) return res.status(404).render('error', { title: 'Not found', message: 'The demo is not available on this site.' });
   startSession(req, user);
+  req.session.offerTour = true;
   res.redirect('/dashboard');
 });
 
