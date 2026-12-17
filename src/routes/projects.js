@@ -69,7 +69,11 @@ function readProjectForm(body) {
 // ---- Dashboard ----
 router.get('/dashboard', (req, res) => {
   const ws = req.workspace.id;
+  // Set by the demo button and signup; the tour is offered on this one page load.
+  const offerTour = Boolean(req.session.offerTour);
+  delete req.session.offerTour;
   res.render('dashboard', {
+    offerTour,
     title: 'Dashboard',
     projects: q.projectsWithCounts.all(ws),
     archived: q.archived.all(ws),

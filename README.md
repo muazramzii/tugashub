@@ -20,6 +20,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 | Search | One page to search every task, with filters, sorting and pagination. |
 | Calendar | Month view of due dates, coloured by project, with an "only mine" toggle. |
 | Archiving | Archive finished projects to hide them without deleting anything. |
+| Guided tour | After the demo button or signing up, a step-by-step walk through every part of the app, with Next, Back and Skip. Replay it from **Take a tour** in the menu. |
 | Export and import | Download a project as JSON and import it into any workspace. Assignees are matched by email, labels by name. |
 
 ### Collaboration
@@ -52,7 +53,7 @@ Teams sign up, get their own workspace, invite members with a link, and run proj
 - **Installable app (PWA):** web app manifest, service worker with an offline page, and web-push notifications. The service worker caches only static files, never pages or API responses.
 - **Safe uploads:** files are stored under random names, served only through an authenticated, workspace-checked route as downloads (images inline) with `nosniff` and a sandbox CSP, and removed when their task or project is deleted.
 - **Hardened inputs:** project imports are validated and clamped field by field; push subscriptions are only accepted from the real push services, so a user cannot aim the server at internal URLs.
-- **Automated tests:** 73 end-to-end tests that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
+- **Automated tests:** 79 end-to-end tests that boot the real app on a throwaway database (`npm test`), including migrations from an old database, multi-workspace isolation, uploads and push.
 - **Accessible, responsive UI:** keyboard-usable controls, light and dark mode, works on phones, no JavaScript framework.
 
 ## Screenshots

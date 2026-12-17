@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="TugasHub">
 </head>
-<body data-me="<%= user ? user.id : '' %>">
+<body data-me="<%= user ? user.id : '' %>"<% if (locals.offerTour) { %> data-tour="offer"<% } %>>
 <% if (user) {
   const navItem = (href, label, ic, active, extra = '') =>
     `<a href="${href}" class="nav-link${active ? ' active' : ''}"${active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${extra}</a>`;
@@ -76,6 +76,7 @@
       <%- navItem('/team', 'Team', 'users', path === '/team') %>
       <%- navItem('/billing', 'Billing', 'card', path === '/billing') %>
       <%- navItem('/settings', 'Settings', 'settings', path === '/settings') %>
+      <button type="button" class="nav-link nav-button" data-tour-start><%- icon('help') %><span>Take a tour</span></button>
     </nav>
   </aside>
   <label for="nav-toggle" class="sidebar-backdrop" aria-hidden="true"></label>
